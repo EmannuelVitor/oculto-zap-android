@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
     });
     const e = r.ok ? "" : await r.text();
     results.push(String(r.status));
-    if (!r.ok) console.error("FCM", r.status, e);
+    console.log("FCM resposta", r.status, e || "ok", "projeto", sa.project_id);
     if (r.status === 404 || r.status === 400) {
       if (/UNREGISTERED|NOT_FOUND|INVALID_ARGUMENT/.test(e)) await sb.from("push_tokens").delete().eq("token", token);
     }
