@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
@@ -25,6 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -55,6 +57,11 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     var activeChat by mutableStateOf<String?>(null)
     var pendingOpen by mutableStateOf<String?>(null)
 
+    /** true quando o Mestre está "vestindo" um NPC e a sessão dele está guardada para voltar */
+    var hasMaster by mutableStateOf(false)
+        private set
+    val npcMode: Boolean get() = hasMaster && me?.isNpc == true
+
     private var rtJob: Job? = null
     private var beatJob: Job? = null
     private var channel: RealtimeChannel? = null
@@ -76,6 +83,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     /* ------------------------------------------------------------ sessão */
     fun start() {
         if (!Supa.configured) { phase = Phase.LoggedOut; return }
+        hasMaster = oz().contains("master_session")
         viewModelScope.launch {
             try {
                 sb.auth.awaitInitialization()
@@ -141,14 +149,22 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { Push.registerCurrent(getApplication<Application>()) }
     }
 
-    fun logout() = go {
+    private fun oz() = getApplication<Application>().getSharedPreferences("oz", android.content.Context.MODE_PRIVATE)
+
+    /** Para o tempo real e limpa a tela, sem encerrar a sessão no servidor */
+    private fun teardown() {
         rtJob?.cancel(); beatJob?.cancel()
-        channel?.let { try { sb.realtime.removeChannel(it) } catch (_: Exception) {} }
-        channel = null
-        Push.unregister(getApplication<Application>())
-        sb.auth.signOut()
+        val ch = channel; channel = null
+        if (ch != null) viewModelScope.launch { try { sb.realtime.removeChannel(ch) } catch (_: Exception) {} }
         profiles.clear(); contacts.clear(); convs.clear(); members.clear(); msgs.clear(); stories.clear(); views.clear()
         me = null; activeChat = null
+    }
+
+    fun logout() = go {
+        Push.unregister(getApplication<Application>())
+        teardown()
+        oz().edit().remove("master_session").apply(); hasMaster = false
+        sb.auth.signOut()
         phase = Phase.LoggedOut
     }
 
@@ -533,5 +549,64 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         sb.postgrest.rpc("admin_delete_user", buildJsonObject { put("target", uid) })
         profiles.remove(uid)
         loadProfiles(); loadConvs()
+    }
+
+    /* ------------------------------------------------------------ NPCs */
+    fun adminCreateNpc(name: String) = go {
+        sb.postgrest.rpc("admin_create_npc", buildJsonObject { put("dname", name) })
+        loadProfiles()
+        say("NPC criado.")
+    }
+
+    /** O Mestre entra na conta de um NPC. A sessão do Mestre fica guardada para voltar com 1 toque. */
+    fun switchToNpc(npcId: String) = go {
+        val target = profiles[npcId]
+        if (target == null || !target.isNpc) { say("Só dá para assumir contas de NPC."); return@go }
+        if (me?.isAdmin != true) { say("Só o mestre pode fazer isso."); return@go }
+        val cur = sb.auth.currentSessionOrNull() ?: return@go
+        val cred = sb.postgrest.rpc("admin_npc_login", buildJsonObject { put("target", npcId) }).decodeAs<JsonObject>()
+        val phone = cred["phone"]?.jsonPrimitive?.content ?: return@go
+        val pw = cred["password"]?.jsonPrimitive?.content ?: return@go
+        oz().edit().putString("master_session", Json.encodeToString(UserSession.serializer(), cur)).apply()
+        hasMaster = true
+        Push.unregister(getApplication<Application>())
+        teardown(); phase = Phase.Loading
+        try {
+            sb.auth.signInWith(Email) { email = "$phone@oculto-zap.app"; password = pw }
+            enter()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            say(friendly(e))
+            returnToMaster()
+        }
+    }
+
+    fun backToMaster() = go {
+        Push.unregister(getApplication<Application>())
+        teardown(); phase = Phase.Loading
+        returnToMaster()
+    }
+
+    private suspend fun returnToMaster() {
+        val json = oz().getString("master_session", null)
+        val ok = try {
+            if (json == null) false else {
+                val saved = Json.decodeFromString(UserSession.serializer(), json)
+                val fresh = sb.auth.refreshSession(saved.refreshToken)
+                sb.auth.importSession(fresh)
+                true
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+        oz().edit().remove("master_session").apply(); hasMaster = false
+        if (ok) enter() else {
+            try { sb.auth.signOut() } catch (_: Exception) {}
+            phase = Phase.LoggedOut
+            say("A sessão do Mestre expirou. Entre de novo.")
+        }
     }
 }
