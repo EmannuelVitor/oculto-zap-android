@@ -18,6 +18,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Chave de assinatura
+        run: |
+          echo "${{ secrets.OZ_KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/oz.p12"
+          echo "OZ_KEYSTORE_FILE=$RUNNER_TEMP/oz.p12" >> "$GITHUB_ENV"
+          echo "OZ_KEYSTORE_PASS=${{ secrets.OZ_KEYSTORE_PASS }}" >> "$GITHUB_ENV"
+
       - name: Compilar APK
         run: |
           chmod +x gradlew

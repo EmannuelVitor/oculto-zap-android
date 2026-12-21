@@ -26,6 +26,24 @@ android {
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${oz.getProperty("SUPABASE_ANON_KEY", "").trim()}\"")
     }
 
+    signingConfigs {
+        create("oz") {
+            val ks = System.getenv("OZ_KEYSTORE_FILE")
+            if (ks != null) {
+                storeFile = file(ks)
+                storeType = "pkcs12"
+                storePassword = System.getenv("OZ_KEYSTORE_PASS")
+                keyAlias = "oz"
+                keyPassword = System.getenv("OZ_KEYSTORE_PASS")
+            }
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            if (System.getenv("OZ_KEYSTORE_FILE") != null) signingConfig = signingConfigs.getByName("oz")
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
