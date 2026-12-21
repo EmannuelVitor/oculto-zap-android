@@ -1,0 +1,537 @@
+package app.ocultozap
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.decodeRecord
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
+import io.github.jan.supabase.realtime.RealtimeChannel
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.time.Instant
+import java.util.UUID
+
+enum class Phase { Loading, LoggedOut, Ready }
+
+class AppVM(app: Application) : AndroidViewModel(app) {
+    private val sb get() = Supa.client
+
+    var phase by mutableStateOf(Phase.Loading)
+        private set
+    var me by mutableStateOf<Profile?>(null)
+        private set
+    val profiles = mutableStateMapOf<String, Profile>()
+    val contacts = mutableStateListOf<ContactRow>()
+    val convs = mutableStateMapOf<String, Conversation>()
+    val members = mutableStateMapOf<String, List<Member>>()
+    val msgs = mutableStateMapOf<String, List<Message>>()
+    val stories = mutableStateListOf<Story>()
+    val views = mutableStateListOf<StoryView>()
+
+    var toast by mutableStateOf<String?>(null)
+    var activeChat by mutableStateOf<String?>(null)
+    var pendingOpen by mutableStateOf<String?>(null)
+
+    private var rtJob: Job? = null
+    private var beatJob: Job? = null
+    private var channel: RealtimeChannel? = null
+
+    val meId: String get() = sb.auth.currentUserOrNull()?.id ?: me?.id ?: ""
+
+    fun say(t: String) { toast = t }
+
+    private fun go(block: suspend () -> Unit): Job = viewModelScope.launch {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            say(friendly(e))
+        }
+    }
+
+    /* ------------------------------------------------------------ sessão */
+    fun start() {
+        if (!Supa.configured) { phase = Phase.LoggedOut; return }
+        viewModelScope.launch {
+            try {
+                sb.auth.awaitInitialization()
+                if (sb.auth.currentSessionOrNull() != null) enter() else phase = Phase.LoggedOut
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                phase = Phase.LoggedOut
+            }
+        }
+    }
+
+    suspend fun login(phone: String, pw: String): String? = try {
+        sb.auth.signInWith(Email) { email = "${normPhone(phone)}@oculto-zap.app"; password = pw }
+        enter()
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        friendly(e)
+    }
+
+    suspend fun signup(phone: String, pw: String, name: String, invite: String): String? = try {
+        val num = normPhone(phone)
+        sb.auth.signUpWith(Email) {
+            email = "$num@oculto-zap.app"
+            password = pw
+            data = buildJsonObject {
+                put("username", num)
+                put("display_name", name.trim())
+                put("invite", invite.trim())
+            }
+        }
+        if (sb.auth.currentSessionOrNull() == null) {
+            "Desative \"Confirm email\" no Supabase (Authentication → Providers → Email)."
+        } else {
+            enter()
+            null
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        friendly(e)
+    }
+
+    private suspend fun enter() {
+        val id = sb.auth.currentUserOrNull()?.id ?: return
+        var tries = 0
+        while (tries < 5) {
+            loadProfiles(id)
+            if (profiles[id] != null) break
+            delay(500); tries++
+        }
+        if (profiles[id] == null) {
+            sb.auth.signOut(); phase = Phase.LoggedOut
+            say("Perfil não encontrado. Rode o schema.sql no Supabase.")
+            return
+        }
+        loadContacts(); loadConvs(); loadStories(); loadRecentMsgs()
+        phase = Phase.Ready
+        subscribe()
+        startBeat()
+        viewModelScope.launch { Push.registerCurrent(getApplication<Application>()) }
+    }
+
+    fun logout() = go {
+        rtJob?.cancel(); beatJob?.cancel()
+        channel?.let { try { sb.realtime.removeChannel(it) } catch (_: Exception) {} }
+        channel = null
+        Push.unregister(getApplication<Application>())
+        sb.auth.signOut()
+        profiles.clear(); contacts.clear(); convs.clear(); members.clear(); msgs.clear(); stories.clear(); views.clear()
+        me = null; activeChat = null
+        phase = Phase.LoggedOut
+    }
+
+    fun refreshAll() {
+        if (phase != Phase.Ready) return
+        go {
+            loadProfiles(meId); loadContacts(); loadConvs(); loadStories(); loadRecentMsgs()
+        }
+    }
+
+    /* ------------------------------------------------------------- loads */
+    private suspend fun loadProfiles(id: String = meId) {
+        val l = sb.from("profiles").select().decodeList<Profile>()
+        l.forEach { profiles[it.id] = it }
+        me = profiles[id] ?: me
+    }
+
+    private suspend fun loadContacts() {
+        val l = sb.from("contacts").select { filter { eq("owner", meId) } }.decodeList<ContactRow>()
+        contacts.clear(); contacts.addAll(l)
+    }
+
+    private suspend fun loadConvs() {
+        val cv = sb.from("conversations").select().decodeList<Conversation>()
+        val cm = sb.from("conversation_members").select().decodeList<Member>()
+        convs.clear(); cv.forEach { convs[it.id] = it }
+        members.clear(); cm.groupBy { it.conversationId }.forEach { (k, v) -> members[k] = v }
+        if (cm.any { profiles[it.userId] == null }) loadProfiles()
+        val a = activeChat
+        if (a != null && convs[a] == null) activeChat = null
+    }
+
+    private suspend fun loadRecentMsgs() {
+        val l = sb.from("messages").select {
+            order("created_at", Order.DESCENDING)
+            limit(400)
+        }.decodeList<Message>()
+        l.groupBy { it.conversationId }.forEach { (k, v) -> msgs[k] = mergeMsgs(msgs[k], v) }
+    }
+
+    suspend fun loadChat(cid: String) {
+        try {
+            val l = sb.from("messages").select {
+                filter { eq("conversation_id", cid) }
+                order("created_at", Order.DESCENDING)
+                limit(200)
+            }.decodeList<Message>()
+            msgs[cid] = mergeMsgs(msgs[cid], l)
+            markRead(cid)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            say(friendly(e))
+        }
+    }
+
+    private fun mergeMsgs(old: List<Message>?, new: List<Message>): List<Message> {
+        val map = LinkedHashMap<String, Message>()
+        old?.forEach { map[it.id] = it }
+        new.forEach { map[it.id] = it }
+        return map.values.sortedBy { parseTs(it.createdAt) }
+    }
+
+    private fun addMsg(m: Message) {
+        msgs[m.conversationId] = mergeMsgs(msgs[m.conversationId], listOf(m))
+    }
+
+    private suspend fun loadStories() {
+        val since = Instant.now().minusSeconds(24 * 3600).toString()
+        val s = sb.from("stories").select {
+            filter { gt("created_at", since) }
+            order("created_at", Order.ASCENDING)
+        }.decodeList<Story>()
+        val v = sb.from("story_views").select().decodeList<StoryView>()
+        stories.clear(); stories.addAll(s)
+        views.clear(); views.addAll(v)
+    }
+
+    /* ---------------------------------------------------------- realtime */
+    private fun subscribe() {
+        rtJob?.cancel()
+        rtJob = viewModelScope.launch {
+            try {
+                val ch = sb.channel("oz")
+                channel = ch
+                val fMsg = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "messages" }
+                val fMem = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "conversation_members" }
+                val fCv = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "conversations" }
+                val fSt = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "stories" }
+                val fSv = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "story_views" }
+                val fPr = ch.postgresChangeFlow<PostgresAction>(schema = "public") { table = "profiles" }
+                launch { fMsg.collect { onMsgChange(it) } }
+                launch { fMem.collect { safeReload { loadConvs() } } }
+                launch { fCv.collect { safeReload { loadConvs() } } }
+                launch { fSt.collect { safeReload { loadStories() } } }
+                launch { fSv.collect { safeReload { loadStories() } } }
+                launch { fPr.collect { safeReload { loadProfiles() } } }
+                ch.subscribe()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // sem tempo real: o app continua funcionando e atualiza ao reabrir
+            }
+        }
+    }
+
+    private suspend fun safeReload(block: suspend () -> Unit) {
+        try { block() } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+    }
+
+    private suspend fun onMsgChange(a: PostgresAction) {
+        try {
+            val m = when (a) {
+                is PostgresAction.Insert -> a.decodeRecord<Message>()
+                is PostgresAction.Update -> a.decodeRecord<Message>()
+                else -> return
+            }
+            if (convs[m.conversationId] == null) loadConvs()
+            addMsg(m)
+            if (a is PostgresAction.Insert && m.senderId != meId && m.kind != "system" && activeChat == m.conversationId) {
+                markRead(m.conversationId)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun startBeat() {
+        beatJob?.cancel()
+        beatJob = viewModelScope.launch {
+            while (true) {
+                try {
+                    sb.from("profiles").update(buildJsonObject { put("last_seen", Instant.now().toString()) }) {
+                        filter { eq("id", meId) }
+                    }
+                    loadProfiles()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+                delay(60_000)
+            }
+        }
+    }
+
+    /* ----------------------------------------------------------- helpers */
+    fun isOnline(p: Profile?): Boolean = p != null && System.currentTimeMillis() - parseTs(p.lastSeen) < 150_000
+    fun isContact(id: String) = contacts.any { it.contact == id }
+    fun dname(id: String?): String {
+        if (id == null) return ""
+        val ct = contacts.firstOrNull { it.contact == id }
+        return ct?.nickname?.takeIf { it.isNotBlank() } ?: profiles[id]?.displayName ?: "Desconhecido"
+    }
+    fun otherOf(c: Conversation): String? = members[c.id]?.firstOrNull { it.userId != meId }?.userId
+    fun convTitle(c: Conversation): String = if (c.type == "group") c.name ?: "Grupo" else dname(otherOf(c))
+    fun myMember(cid: String): Member? = members[cid]?.firstOrNull { it.userId == meId }
+    fun isAdminOf(cid: String): Boolean = myMember(cid)?.role == "admin"
+    fun lastMsg(cid: String): Message? = msgs[cid]?.lastOrNull()
+    fun unread(cid: String): Int {
+        val lr = parseTs(myMember(cid)?.lastReadAt)
+        return msgs[cid]?.count { it.kind != "system" && it.senderId != meId && parseTs(it.createdAt) > lr } ?: 0
+    }
+    fun totalUnread(): Int = convs.keys.sumOf { unread(it) }
+    fun preview(m: Message?, c: Conversation): String {
+        if (m == null) return "Nenhuma mensagem ainda"
+        var t = when {
+            m.deleted -> "🚫 Mensagem apagada"
+            m.kind == "image" -> "📷 Foto"
+            m.kind == "audio" -> "🎤 Áudio (${fmtDur(m.body?.toIntOrNull() ?: 0)})"
+            else -> m.body ?: ""
+        }
+        if (m.kind == "system") return t
+        t = if (c.type == "group" && m.senderId != null) {
+            (if (m.senderId == meId) "Você" else dname(m.senderId).substringBefore(' ')) + ": " + t
+        } else if (m.senderId == meId) "Você: $t" else t
+        return t
+    }
+    fun storiesOf(uid: String): List<Story> {
+        val limit = System.currentTimeMillis() - 24 * 3600_000L
+        return stories.filter { it.userId == uid && parseTs(it.createdAt) > limit }
+    }
+    fun seen(s: Story): Boolean = s.userId == meId || views.any { it.storyId == s.id && it.viewerId == meId }
+
+    /* -------------------------------------------------------- mensagens */
+    fun markRead(cid: String) {
+        val last = msgs[cid]?.lastOrNull() ?: return
+        val mine = myMember(cid) ?: return
+        if (parseTs(last.createdAt) <= parseTs(mine.lastReadAt)) return
+        members[cid] = members[cid].orEmpty().map { if (it.userId == meId) it.copy(lastReadAt = last.createdAt) else it }
+        go {
+            sb.from("conversation_members").update(buildJsonObject { put("last_read_at", last.createdAt) }) {
+                filter { eq("conversation_id", cid); eq("user_id", meId) }
+            }
+        }
+    }
+
+    private suspend fun insertMessage(cid: String, kind: String, body: String?, media: String?) {
+        val row = buildJsonObject {
+            put("conversation_id", cid)
+            put("kind", kind)
+            if (body != null) put("body", body)
+            if (media != null) put("media_path", media)
+        }
+        val m = sb.from("messages").insert(row) { select() }.decodeSingle<Message>()
+        addMsg(m)
+        markRead(cid)
+    }
+
+    fun sendText(cid: String, text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        when (val r = parseRoll(t, me?.displayName ?: "")) {
+            is Roll.Err -> say(r.msg)
+            is Roll.Ok -> go { insertMessage(cid, "roll", r.text, null) }
+            null -> go { insertMessage(cid, "text", t, null) }
+        }
+    }
+
+    private suspend fun upload(bytes: ByteArray, ext: String, mime: String): String {
+        val path = "$meId/${UUID.randomUUID()}.$ext"
+        sb.storage.from("media").upload(path, bytes) {
+            upsert = false
+            contentType = ContentType.parse(mime)
+        }
+        return path
+    }
+
+    fun sendImage(cid: String, bytes: ByteArray) = go {
+        say("Enviando foto…")
+        insertMessage(cid, "image", null, upload(bytes, "jpg", "image/jpeg"))
+    }
+
+    fun sendAudio(cid: String, bytes: ByteArray, seconds: Int) = go {
+        say("Enviando áudio…")
+        insertMessage(cid, "audio", seconds.toString(), upload(bytes, "m4a", "audio/mp4"))
+    }
+
+    fun deleteMessage(m: Message) = go {
+        sb.from("messages").update(buildJsonObject { put("deleted", true) }) { filter { eq("id", m.id) } }
+        addMsg(m.copy(deleted = true, body = null, mediaPath = null))
+    }
+
+    /* ---------------------------------------------------- contatos / DMs */
+    fun addContact(id: String) = go {
+        sb.from("contacts").upsert(buildJsonObject { put("owner", meId); put("contact", id) })
+        loadContacts(); loadStories()
+    }
+
+    fun addContactByPhone(phone: String) = go {
+        val num = normPhone(phone)
+        if (num.isEmpty()) return@go
+        val p = sb.from("profiles").select { filter { eq("username", num) } }.decodeList<Profile>().firstOrNull()
+        when {
+            p == null -> say("Número não encontrado. Confira com o jogador.")
+            p.id == meId -> say("Esse é você 🙂")
+            else -> { sb.from("contacts").upsert(buildJsonObject { put("owner", meId); put("contact", p.id) }); loadContacts(); loadStories(); say("Contato adicionado") }
+        }
+    }
+
+    fun removeContact(id: String) = go {
+        sb.from("contacts").delete { filter { eq("owner", meId); eq("contact", id) } }
+        loadContacts(); loadStories()
+    }
+
+    fun setNickname(id: String, nick: String) = go {
+        val v = if (nick.isBlank()) JsonNull else JsonPrimitive(nick.trim())
+        sb.from("contacts").update(buildJsonObject { put("nickname", v) }) {
+            filter { eq("owner", meId); eq("contact", id) }
+        }
+        loadContacts()
+    }
+
+    fun openDm(userId: String) = go {
+        val cid = sb.postgrest.rpc("get_or_create_dm", buildJsonObject { put("other", userId) }).decodeAs<String>()
+        loadConvs(); loadRecentMsgs()
+        activeChat = cid
+    }
+
+    /* ----------------------------------------------------------- grupos */
+    fun createGroup(name: String, ids: List<String>) = go {
+        val arr = kotlinx.serialization.json.JsonArray(ids.map { JsonPrimitive(it) })
+        val cid = sb.postgrest.rpc("create_group", buildJsonObject { put("gname", name.trim()); put("member_ids", arr) }).decodeAs<String>()
+        loadConvs(); loadRecentMsgs()
+        activeChat = cid
+    }
+
+    fun addMembers(cid: String, ids: List<String>) = go {
+        val arr = kotlinx.serialization.json.JsonArray(ids.map { JsonPrimitive(it) })
+        sb.postgrest.rpc("add_members", buildJsonObject { put("cid", cid); put("ids", arr) })
+        loadConvs(); loadChat(cid)
+    }
+
+    fun removeMember(cid: String, uid: String) = go {
+        sb.postgrest.rpc("remove_member", buildJsonObject { put("cid", cid); put("uid", uid) })
+        loadConvs()
+        if (convs[cid] != null) loadChat(cid)
+    }
+
+    fun makeAdmin(cid: String, uid: String) = go {
+        sb.postgrest.rpc("make_admin", buildJsonObject { put("cid", cid); put("uid", uid) })
+        loadConvs()
+    }
+
+    fun renameGroup(cid: String, name: String) = go {
+        sb.from("conversations").update(buildJsonObject { put("name", name.trim()) }) { filter { eq("id", cid) } }
+        loadConvs(); say("Nome atualizado")
+    }
+
+    /* ---------------------------------------------------------- stories */
+    fun publishText(text: String, bg: String) = go {
+        sb.from("stories").insert(buildJsonObject { put("kind", "text"); put("body", text.trim()); put("bg", bg) })
+        loadStories(); say("Story publicado")
+    }
+
+    fun publishImage(bytes: ByteArray, caption: String) = go {
+        say("Enviando story…")
+        val path = upload(bytes, "jpg", "image/jpeg")
+        sb.from("stories").insert(buildJsonObject {
+            put("kind", "image"); put("media_path", path)
+            if (caption.isNotBlank()) put("body", caption.trim())
+        })
+        loadStories(); say("Story publicado")
+    }
+
+    fun deleteStory(id: String) = go {
+        sb.from("stories").delete { filter { eq("id", id) } }
+        stories.removeAll { it.id == id }
+    }
+
+    fun markViewed(s: Story) {
+        if (seen(s)) return
+        views.add(StoryView(s.id, meId))
+        viewModelScope.launch {
+            try {
+                sb.from("story_views").insert(buildJsonObject { put("story_id", s.id); put("viewer_id", meId) })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /* ----------------------------------------------------------- perfil */
+    fun saveProfile(name: String, bio: String, color: String) = go {
+        sb.from("profiles").update(buildJsonObject {
+            put("display_name", name.trim().ifEmpty { me?.username ?: "" })
+            put("bio", bio.trim())
+            put("color", color)
+        }) { filter { eq("id", meId) } }
+        loadProfiles(); say("Perfil salvo")
+    }
+
+    fun setAvatar(bytes: ByteArray) = go {
+        val path = upload(bytes, "jpg", "image/jpeg")
+        sb.from("profiles").update(buildJsonObject { put("avatar_path", path) }) { filter { eq("id", meId) } }
+        loadProfiles()
+    }
+
+    /* ------------------------------------------------------------ admin */
+    suspend fun adminCreate(phone: String, pw: String, name: String): Pair<String, String>? = try {
+        val r = sb.postgrest.rpc("admin_create_user", buildJsonObject {
+            put("phone", phone); put("pw", pw); put("dname", name)
+        }).decodeAs<JsonObject>()
+        loadProfiles()
+        (r["phone"]?.jsonPrimitive?.content ?: "") to (r["password"]?.jsonPrimitive?.content ?: "")
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        say(friendly(e)); null
+    }
+
+    suspend fun adminSetPassword(uid: String, pw: String): String? = try {
+        sb.postgrest.rpc("admin_set_password", buildJsonObject { put("target", uid); put("pw", pw) }).decodeAs<String>()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        say(friendly(e)); null
+    }
+
+    fun adminDelete(uid: String) = go {
+        sb.postgrest.rpc("admin_delete_user", buildJsonObject { put("target", uid) })
+        profiles.remove(uid)
+        loadProfiles(); loadConvs()
+    }
+}

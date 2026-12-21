@@ -1,0 +1,310 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+
+package app.ocultozap
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
+
+val Bg = Color(0xFF0E0B16)
+val Panel = Color(0xFF161225)
+val Panel2 = Color(0xFF1D1832)
+val Line = Color(0xFF2A2342)
+val Muted = Color(0xFF9A93B5)
+val Accent = Color(0xFF8B5CF6)
+val Mine = Color(0xFF4C2FA8)
+val Theirs = Color(0xFF221C3A)
+val Danger = Color(0xFFEF4444)
+val Txt = Color(0xFFECE8F7)
+
+@Composable
+fun OzTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Accent, onPrimary = Color.White,
+            background = Bg, onBackground = Txt,
+            surface = Panel, onSurface = Txt,
+            surfaceVariant = Panel2, onSurfaceVariant = Muted,
+            error = Danger,
+        ),
+        content = content,
+    )
+}
+
+@Composable
+fun Avatar(
+    profile: Profile?,
+    size: Dp = 44.dp,
+    name: String? = null,
+    color: String? = null,
+    ring: Int = 0, // 0 nenhum, 1 story novo, 2 story visto
+    online: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.size(size)) {
+        val ringMod = if (ring > 0) Modifier.border(2.dp, if (ring == 1) Accent else Color(0xFF4B4566), CircleShape) else Modifier
+        Box(
+            Modifier.fillMaxSize().then(ringMod).padding(if (ring > 0) 3.dp else 0.dp).clip(CircleShape)
+                .background(hexColor(profile?.color ?: color)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val path = profile?.avatarPath
+            if (path != null) {
+                AsyncImage(model = Supa.publicUrl(path), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Text(
+                    (profile?.displayName ?: name ?: "?").trim().take(1).uppercase(),
+                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp,
+                )
+            }
+        }
+        if (online) {
+            Box(Modifier.size(11.dp).align(Alignment.BottomEnd).background(Color(0xFF22C55E), CircleShape).border(2.dp, Panel, CircleShape))
+        }
+    }
+}
+
+@Composable
+fun OzField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    keyboard: KeyboardType = KeyboardType.Text,
+    password: Boolean = false,
+    singleLine: Boolean = true,
+    maxLen: Int = 200,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { if (it.length <= maxLen) onChange(it) },
+        label = { Text(label) },
+        singleLine = singleLine,
+        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Accent, unfocusedBorderColor = Line,
+            focusedContainerColor = Bg, unfocusedContainerColor = Bg,
+        ),
+    )
+}
+
+/** kind: 0 principal, 1 discreto, 2 perigo */
+@Composable
+fun OzButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Int = 0, enabled: Boolean = true) {
+    val bg = when (kind) { 0 -> Accent; 1 -> Panel2; else -> Danger }
+    Button(
+        onClick = onClick, enabled = enabled, modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = Color.White, disabledContainerColor = bg.copy(alpha = 0.4f), disabledContentColor = Color.White.copy(alpha = 0.6f)),
+    ) { Text(text, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+fun SectionLabel(text: String) {
+    Text(text.uppercase(), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp))
+}
+
+@Composable
+fun OzModal(onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(16.dp), color = Panel, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()), content = content)
+        }
+    }
+}
+
+@Composable
+fun Confirm(text: String, yes: String = "Confirmar", onYes: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        text = { Text(text) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onYes(); onDismiss() }) { Text(yes, color = Danger) } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
+
+@Composable
+fun PersonRow(vm: AppVM, p: Profile, selected: Boolean? = null, onToggle: (() -> Unit)? = null, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else if (onToggle != null) Modifier.clickable { onToggle() } else Modifier)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (selected != null) androidx.compose.material3.Checkbox(checked = selected, onCheckedChange = { onToggle?.invoke() })
+        Avatar(p, 38.dp)
+        Column(Modifier.weight(1f)) {
+            Text(vm.dname(p.id), maxLines = 1)
+            Text("📱 ${fmtPhone(p.username)}", color = Muted, fontSize = 12.sp)
+        }
+        trailing()
+    }
+}
+
+@Composable
+fun PickContacts(vm: AppVM, exclude: Set<String>, chosen: SnapshotStateList<String>) {
+    val list = vm.contacts.mapNotNull { vm.profiles[it.contact] }.filter { it.id !in exclude }
+    if (list.isEmpty()) {
+        Text("Nenhum contato disponível. Adicione contatos primeiro.", color = Muted, fontSize = 13.sp)
+    } else {
+        list.forEach { p ->
+            PersonRow(vm, p, selected = p.id in chosen, onToggle = { if (p.id in chosen) chosen.remove(p.id) else chosen.add(p.id) })
+        }
+    }
+}
+
+@Composable
+fun ColorChips(selected: String, colors: List<String>, onPick: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+        colors.forEach { c ->
+            Box(
+                Modifier.size(30.dp).clip(CircleShape).background(hexColor(c))
+                    .border(2.dp, if (c.equals(selected, true)) Color.White else Color.Transparent, CircleShape)
+                    .clickable { onPick(c) },
+            )
+        }
+    }
+}
+
+/* ------------------------------------------------------------ diálogos */
+@Composable
+fun NewChatDialog(vm: AppVM, onDismiss: () -> Unit) {
+    OzModal(onDismiss) {
+        Text("Nova conversa", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        val list = vm.contacts.mapNotNull { vm.profiles[it.contact] }
+        if (list.isEmpty()) Text("Adicione contatos primeiro (aba Contatos).", color = Muted, modifier = Modifier.padding(top = 10.dp))
+        list.forEach { p -> PersonRow(vm, p, onClick = { vm.openDm(p.id); onDismiss() }) }
+        OzButton("Fechar", onDismiss, Modifier.padding(top = 12.dp).fillMaxWidth(), kind = 1)
+    }
+}
+
+@Composable
+fun NewGroupDialog(vm: AppVM, onDismiss: () -> Unit) {
+    var name by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val chosen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    OzModal(onDismiss) {
+        Text("Novo grupo", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.padding(top = 10.dp)) { OzField(name, { name = it }, "Nome do grupo", maxLen = 40) }
+        SectionLabel("Participantes")
+        PickContacts(vm, emptySet(), chosen)
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            OzButton("Cancelar", onDismiss, kind = 1)
+            OzButton("Criar grupo", {
+                if (name.isBlank()) vm.say("Dê um nome ao grupo.") else { vm.createGroup(name, chosen.toList()); onDismiss() }
+            })
+        }
+    }
+}
+
+@Composable
+fun UserDialog(vm: AppVM, uid: String, onDismiss: () -> Unit) {
+    val p = vm.profiles[uid] ?: return
+    val mine = uid == vm.meId
+    OzModal(onDismiss) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Avatar(p, 90.dp)
+            Text(if (mine) p.displayName else vm.dname(uid), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("📱 ${fmtPhone(p.username)}", color = Muted)
+            if (p.bio.isNotBlank()) Text(p.bio)
+            Text(
+                if (vm.isOnline(p)) "🟢 online" else "Visto por último ${fmtDay(parseTs(p.lastSeen)).lowercase()} às ${fmtTime(parseTs(p.lastSeen))}",
+                color = Muted, fontSize = 13.sp,
+            )
+        }
+        if (!mine) {
+            OzButton("Mensagem", { vm.openDm(uid); onDismiss() }, Modifier.padding(top = 12.dp).fillMaxWidth())
+            if (vm.isContact(uid)) OzButton("Remover contato", { vm.removeContact(uid); onDismiss() }, Modifier.padding(top = 6.dp).fillMaxWidth(), kind = 1)
+            else OzButton("Adicionar contato", { vm.addContact(uid); onDismiss() }, Modifier.padding(top = 6.dp).fillMaxWidth(), kind = 1)
+        }
+        OzButton("Fechar", onDismiss, Modifier.padding(top = 6.dp).fillMaxWidth(), kind = 1)
+    }
+}
+
+@Composable
+fun GroupInfoDialog(vm: AppVM, cid: String, onDismiss: () -> Unit) {
+    val c = vm.convs[cid] ?: return
+    val admin = vm.isAdminOf(cid)
+    val mem = vm.members[cid].orEmpty()
+    var name by androidx.compose.runtime.remember(c.name) { androidx.compose.runtime.mutableStateOf(c.name ?: "") }
+    val chosen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var kick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var leave by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    OzModal(onDismiss) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Avatar(null, 80.dp, name = c.name, color = c.color) }
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) { OzField(name, { name = it }, "Nome do grupo", maxLen = 40) }
+            if (admin) OzButton("Salvar", { if (name.isNotBlank()) vm.renameGroup(cid, name) })
+        }
+        SectionLabel("${mem.size} participantes")
+        mem.forEach { m ->
+            val p = vm.profiles[m.userId] ?: return@forEach
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Avatar(p, 36.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(if (m.userId == vm.meId) "Você" else vm.dname(m.userId), maxLines = 1)
+                    if (m.role == "admin") Text("admin", color = Muted, fontSize = 12.sp)
+                }
+                if (admin && m.userId != vm.meId) {
+                    if (m.role != "admin") OzButton("Admin", { vm.makeAdmin(cid, m.userId) }, kind = 1)
+                    OzButton("✕", { kick = m.userId }, kind = 2)
+                }
+            }
+        }
+        if (admin) {
+            SectionLabel("Adicionar participantes")
+            PickContacts(vm, mem.map { it.userId }.toSet(), chosen)
+            OzButton("Adicionar selecionados", { if (chosen.isNotEmpty()) { vm.addMembers(cid, chosen.toList()); onDismiss() } }, Modifier.padding(top = 8.dp))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            OzButton("Sair do grupo", { leave = true }, kind = 2)
+            OzButton("Fechar", onDismiss, kind = 1)
+        }
+    }
+    kick?.let { uid -> Confirm("Remover ${vm.dname(uid)} do grupo?", "Remover", { vm.removeMember(cid, uid) }, { kick = null }) }
+    if (leave) Confirm("Sair deste grupo?", "Sair", { vm.removeMember(cid, vm.meId); onDismiss() }, { leave = false })
+}
