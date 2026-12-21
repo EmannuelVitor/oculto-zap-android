@@ -69,7 +69,7 @@ fun StoriesTab(vm: AppVM) {
     val users = vm.stories.map { it.userId }.distinct().filter { it != me.id && vm.storiesOf(it).isNotEmpty() }
         .sortedBy { u -> vm.storiesOf(u).all { vm.seen(it) } }
     Column(Modifier.fillMaxSize()) {
-        TabHeader("Stories") { IconBtn("＋") { create = true } }
+        TabHeader("Stories") { IconBtn(Ico.Add) { create = true } }
         LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Row(
