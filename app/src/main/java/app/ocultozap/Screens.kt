@@ -144,7 +144,7 @@ fun HomeScreen(vm: AppVM) {
             Column {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Accent, Color.Transparent))))
             NavigationBar(containerColor = Panel) {
-                listOf(Ico.Chat to "Conversas", Ico.Stories to "Stories", Ico.Group to "Contatos", Ico.Settings to "Perfil").forEachIndexed { i, (ic, label) ->
+                listOf(Ico.Chat to "Conversas", Ico.Stories to "Stories", Ico.Article to "Mesa", Ico.Group to "Contatos", Ico.Settings to "Perfil").forEachIndexed { i, (ic, label) ->
                     NavigationBarItem(
                         selected = tab == i, onClick = { tab = i },
                         icon = {
@@ -159,12 +159,24 @@ fun HomeScreen(vm: AppVM) {
             }
         },
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize().statusBarsPadding()) {
-            when (tab) {
-                0 -> ChatsTab(vm)
-                1 -> StoriesTab(vm)
-                2 -> ContactsTab(vm)
-                else -> ProfileTab(vm)
+        Column(Modifier.padding(pad).fillMaxSize().statusBarsPadding()) {
+            vm.pushWarn?.let { w ->
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFF3B1580)).clickable { vm.checkPush() }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Ico.Info, null, Modifier.size(18.dp), tint = Color.White)
+                    Text("Sem avisos de mensagem: $w. Toque para tentar de novo.", fontSize = 12.sp, color = Color.White, modifier = Modifier.weight(1f))
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (tab) {
+                    0 -> ChatsTab(vm)
+                    1 -> StoriesTab(vm)
+                    2 -> MesaTab(vm)
+                    3 -> ContactsTab(vm)
+                    else -> ProfileTab(vm)
+                }
             }
         }
     }

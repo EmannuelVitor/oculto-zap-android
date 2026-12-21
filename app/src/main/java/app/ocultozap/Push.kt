@@ -34,25 +34,31 @@ object Push {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("oz", Context.MODE_PRIVATE)
 
     /** Pega o token do Firebase e grava no Supabase. Se o Firebase não estiver configurado, não faz nada. */
-    suspend fun registerCurrent(ctx: Context) {
+    /** Devolve null se tudo certo, ou o motivo (em português) de as notificações não funcionarem. */
+    suspend fun registerCurrent(ctx: Context): String? {
         try {
             val token = FirebaseMessaging.getInstance().token.await()
             prefs(ctx).edit().putString("fcm", token).apply()
-            upload(token)
+            if (!upload(token)) return "não consegui registrar este aparelho no servidor"
+            if (!androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled())
+                return "as notificações do Oculto-zap estão bloqueadas nas configurações do Android"
+            return null
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            // google-services.json ausente ou sem Play Services: segue sem notificações
+            return "o Firebase não respondeu (sem internet ou sem Google Play Services)"
         }
     }
 
-    suspend fun upload(token: String) {
+    suspend fun upload(token: String): Boolean {
         try {
-            if (Supa.client.auth.currentUserOrNull() == null) return
+            if (Supa.client.auth.currentUserOrNull() == null) return false
             Supa.client.from("push_tokens").upsert(buildJsonObject { put("token", token) })
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            return false
         }
     }
 

@@ -142,11 +142,19 @@ class AppVM(app: Application) : AndroidViewModel(app) {
             say("Perfil não encontrado. Rode o schema.sql no Supabase.")
             return
         }
-        loadContacts(); loadConvs(); loadStories(); loadRecentMsgs()
+        loadContacts(); loadConvs(); loadStories(); loadRecentMsgs(); loadMesa()
         phase = Phase.Ready
         subscribe()
         startBeat()
-        viewModelScope.launch { Push.registerCurrent(getApplication<Application>()) }
+        checkPush()
+    }
+
+    /** Motivo de as notificações não estarem funcionando neste aparelho (null = tudo certo). */
+    var pushWarn by mutableStateOf<String?>(null)
+        private set
+
+    fun checkPush() {
+        viewModelScope.launch { pushWarn = Push.registerCurrent(getApplication<Application>()) }
     }
 
     private fun oz() = getApplication<Application>().getSharedPreferences("oz", android.content.Context.MODE_PRIVATE)
@@ -156,8 +164,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         rtJob?.cancel(); beatJob?.cancel()
         val ch = channel; channel = null
         if (ch != null) viewModelScope.launch { try { sb.realtime.removeChannel(ch) } catch (_: Exception) {} }
-        profiles.clear(); contacts.clear(); convs.clear(); members.clear(); msgs.clear(); stories.clear(); views.clear()
-        me = null; activeChat = null
+        profiles.clear(); contacts.clear(); convs.clear(); members.clear(); msgs.clear(); stories.clear(); views.clear(); news.clear(); events.clear(); quests.clear()
+        me = null; activeChat = null; pushWarn = null
     }
 
     fun logout() = go {
@@ -170,8 +178,9 @@ class AppVM(app: Application) : AndroidViewModel(app) {
 
     fun refreshAll() {
         if (phase != Phase.Ready) return
+        if (pushWarn != null) checkPush()
         go {
-            loadProfiles(meId); loadContacts(); loadConvs(); loadStories(); loadRecentMsgs()
+            loadProfiles(meId); loadContacts(); loadConvs(); loadStories(); loadRecentMsgs(); loadMesa()
         }
     }
 
@@ -231,6 +240,48 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     private fun addMsg(m: Message) {
         msgs[m.conversationId] = mergeMsgs(msgs[m.conversationId], listOf(m))
     }
+
+    /* ----------------------------------------------- mesa: notícias, calendário, missões */
+    val news = mutableStateListOf<NewsItem>()
+    val events = mutableStateListOf<EventItem>()
+    val quests = mutableStateListOf<Quest>()
+
+    private suspend fun loadMesa() {
+        try {
+            val n = sb.from("news").select { order("created_at", Order.DESCENDING); limit(50) }.decodeList<NewsItem>()
+            val e = sb.from("events").select { order("starts_at", Order.ASCENDING) }.decodeList<EventItem>()
+            val q = sb.from("quests").select { order("created_at", Order.DESCENDING) }.decodeList<Quest>()
+            news.clear(); news.addAll(n)
+            events.clear(); events.addAll(e)
+            quests.clear(); quests.addAll(q)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            // tabelas ainda não criadas no Supabase (mesa.sql): as abas ficam vazias
+        }
+    }
+
+    fun addNews(title: String, body: String) = go {
+        sb.from("news").insert(buildJsonObject { put("title", title.trim()); put("body", body.trim()) })
+        loadMesa(); say("Notícia publicada.")
+    }
+    fun deleteNews(id: String) = go { sb.from("news").delete { filter { eq("id", id) } }; loadMesa() }
+
+    fun addEvent(title: String, description: String, startsAtIso: String) = go {
+        sb.from("events").insert(buildJsonObject { put("title", title.trim()); put("description", description.trim()); put("starts_at", startsAtIso) })
+        loadMesa(); say("Evento criado.")
+    }
+    fun deleteEvent(id: String) = go { sb.from("events").delete { filter { eq("id", id) } }; loadMesa() }
+
+    fun addQuest(title: String, description: String, reward: String) = go {
+        sb.from("quests").insert(buildJsonObject { put("title", title.trim()); put("description", description.trim()); put("reward", reward.trim()) })
+        loadMesa(); say("Missão criada.")
+    }
+    fun setQuestStatus(id: String, status: String) = go {
+        sb.from("quests").update(buildJsonObject { put("status", status) }) { filter { eq("id", id) } }
+        loadMesa()
+    }
+    fun deleteQuest(id: String) = go { sb.from("quests").delete { filter { eq("id", id) } }; loadMesa() }
 
     private suspend fun loadStories() {
         val since = Instant.now().minusSeconds(24 * 3600).toString()

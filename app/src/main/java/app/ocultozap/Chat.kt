@@ -99,8 +99,13 @@ fun ChatScreen(vm: AppVM, cid: String) {
         }
         out
     }
+    var search by remember(cid) { mutableStateOf(false) }
+    var q by remember(cid) { mutableStateOf("") }
+    val searching = search && q.isNotBlank()
+    val shown = if (searching) rows.filter { it is Row2.Msg && !it.m.deleted && (it.m.kind == "text" || it.m.kind == "roll") && (it.m.body ?: "").contains(q.trim(), ignoreCase = true) } else rows
     val listState = rememberLazyListState()
     LaunchedEffect(rows.size) { if (rows.isNotEmpty()) listState.scrollToItem(rows.lastIndex) }
+    LaunchedEffect(searching, shown.size) { if (shown.isNotEmpty()) listState.scrollToItem(shown.lastIndex) }
 
     /* mídia */
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -150,15 +155,30 @@ fun ChatScreen(vm: AppVM, cid: String) {
                     Text(sub, color = Muted, fontSize = 12.sp, maxLines = 1)
                 }
             }
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable { search = !search; if (!search) q = "" }, contentAlignment = Alignment.Center) { Icon(Ico.Search, null, Modifier.size(22.dp), tint = if (search) AccentSoft else Txt) }
             Box(Modifier.size(40.dp).clip(CircleShape).clickable { info = true }, contentAlignment = Alignment.Center) { Icon(Ico.Info, null, Modifier.size(22.dp), tint = Txt) }
         }
 
         Box(Modifier.fillMaxWidth().height(2.dp).background(Brand))
 
+        if (search) {
+            Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicTextField(
+                    value = q, onValueChange = { q = it },
+                    textStyle = TextStyle(color = Txt, fontSize = 15.sp),
+                    cursorBrush = SolidColor(Accent), singleLine = true,
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(Bg).border(1.dp, Line, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
+                    decorationBox = { inner -> Box { if (q.isEmpty()) Text("Buscar nesta conversa", color = Muted, fontSize = 15.sp); inner() } },
+                )
+                if (searching) Text("${shown.size} achada(s)", color = AccentSoft, fontSize = 12.sp)
+            }
+        }
+
         /* mensagens */
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (rows.isEmpty()) item { EmptyState(Ico.Chat, "Diga olá!", "Ainda não há mensagens aqui. Escreva algo, mande uma foto ou um áudio, ou role dados com /roll 2d20+3.") }
-            items(rows, key = { if (it is Row2.Msg) it.m.id else (it as Row2.Day).key }) { r ->
+            else if (searching && shown.isEmpty()) item { EmptyState(Ico.Search, "Nada encontrado", "Nenhuma mensagem de texto tem \"${q.trim()}\".") }
+            items(shown, key = { if (it is Row2.Msg) it.m.id else (it as Row2.Day).key }) { r ->
                 when (r) {
                     is Row2.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                         Text(r.label.uppercase(), color = AccentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.clip(cut(8.dp)).background(Panel2).border(1.dp, Line, cut(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp))

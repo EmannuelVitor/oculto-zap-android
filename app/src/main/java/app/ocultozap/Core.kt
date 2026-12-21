@@ -89,6 +89,32 @@ data class StoryView(
 )
 
 /* ------------------------------------------------------------- supabase */
+@Serializable
+data class NewsItem(
+    val id: String,
+    val title: String,
+    val body: String = "",
+    @SerialName("created_at") val createdAt: String = "",
+)
+
+@Serializable
+data class EventItem(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    @SerialName("starts_at") val startsAt: String = "",
+)
+
+@Serializable
+data class Quest(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val reward: String = "",
+    val status: String = "ativa",
+    @SerialName("created_at") val createdAt: String = "",
+)
+
 object Supa {
     val configured: Boolean get() = BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_ANON_KEY.isNotBlank()
 
