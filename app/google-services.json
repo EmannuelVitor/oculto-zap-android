@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "925630809952",
+    "project_id": "oculto-zap",
+    "storage_bucket": "oculto-zap.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:925630809952:android:afa65667ea1c7596618005",
+        "android_client_info": {
+          "package_name": "app.ocultozap"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB0gmyY7hWis94PBRaiZmDQCt6Xe6ZEq08"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
