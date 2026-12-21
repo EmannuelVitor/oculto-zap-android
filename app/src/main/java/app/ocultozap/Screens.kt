@@ -300,6 +300,7 @@ fun AdminDialog(vm: AppVM, onDismiss: () -> Unit) {
     var pw by remember { mutableStateOf("") }
     var result by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var npcName by remember { mutableStateOf("") }
     var delFor by remember { mutableStateOf<String?>(null) }
     var pwFor by remember { mutableStateOf<String?>(null) }
     var newPw by remember { mutableStateOf("") }
@@ -330,6 +331,20 @@ fun AdminDialog(vm: AppVM, onDismiss: () -> Unit) {
             Text("Anote agora, a senha não aparece de novo:", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             androidx.compose.foundation.text.selection.SelectionContainer {
                 Text(result, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Bg).padding(10.dp))
+            }
+        }
+        SectionLabel("NPCs (contas que só você usa)")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { OzField(npcName, { npcName = it }, "Nome do NPC", maxLen = 30) }
+            OzButton("Criar NPC", { if (npcName.isNotBlank()) { vm.adminCreateNpc(npcName.trim()); npcName = "" } })
+        }
+        val npcs = users.filter { it.isNpc }
+        if (npcs.isEmpty()) Text("Nenhum NPC ainda. Crie um acima e toque em Interpretar.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        npcs.forEach { u ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Avatar(u, 34.dp)
+                Text(u.displayName, Modifier.weight(1f), maxLines = 1)
+                OzButton("🎭 Interpretar", { onDismiss(); vm.switchToNpc(u.id) })
             }
         }
         SectionLabel("Perfis (${users.size})")

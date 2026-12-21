@@ -10,7 +10,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -18,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -69,12 +80,29 @@ fun Root(vm: AppVM) {
         }
     }
     Box(Modifier.fillMaxSize().background(Bg)) {
-        when (vm.phase) {
-            Phase.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
-            Phase.LoggedOut -> AuthScreen(vm)
-            Phase.Ready -> {
-                val a = vm.activeChat
-                if (a != null) ChatScreen(vm, a) else HomeScreen(vm)
+        Column(Modifier.fillMaxSize()) {
+            val npc = vm.phase == Phase.Ready && vm.npcMode
+            if (npc) {
+                Row(
+                    Modifier.fillMaxWidth().background(Accent).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("🎭 Interpretando ${vm.me?.displayName ?: ""}", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
+                    Text(
+                        "Voltar ao Mestre", color = Color.White, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x33000000)).clickable { vm.backToMaster() }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth().then(if (npc) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) {
+                when (vm.phase) {
+                    Phase.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
+                    Phase.LoggedOut -> AuthScreen(vm)
+                    Phase.Ready -> {
+                        val a = vm.activeChat
+                        if (a != null) ChatScreen(vm, a) else HomeScreen(vm)
+                    }
+                }
             }
         }
         val t = vm.toast
