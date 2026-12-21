@@ -2,6 +2,9 @@
 
 package app.ocultozap
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -120,15 +123,15 @@ fun HomeScreen(vm: AppVM) {
         containerColor = Bg,
         bottomBar = {
             NavigationBar(containerColor = Panel) {
-                listOf("💬" to "Conversas", "⭕" to "Stories", "👥" to "Contatos", "⚙️" to "Perfil").forEachIndexed { i, (ic, label) ->
+                listOf(Ico.Chat to "Conversas", Ico.Stories to "Stories", Ico.Group to "Contatos", Ico.Settings to "Perfil").forEachIndexed { i, (ic, label) ->
                     NavigationBarItem(
                         selected = tab == i, onClick = { tab = i },
                         icon = {
-                            if (i == 0 && unread > 0) BadgedBox(badge = { Badge { Text("$unread") } }) { Text(ic, fontSize = 20.sp) }
-                            else Text(ic, fontSize = 20.sp)
+                            if (i == 0 && unread > 0) BadgedBox(badge = { Badge { Text("$unread") } }) { Icon(ic, null) }
+                            else Icon(ic, null)
                         },
                         label = { Text(label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(selectedTextColor = Accent, unselectedTextColor = Muted, indicatorColor = Panel2),
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, unselectedIconColor = Muted, selectedTextColor = Accent, unselectedTextColor = Muted, indicatorColor = Panel2),
                     )
                 }
             }
@@ -154,9 +157,9 @@ fun TabHeader(title: String, actions: @Composable androidx.compose.foundation.la
 }
 
 @Composable
-fun IconBtn(text: String, onClick: () -> Unit) {
+fun IconBtn(icon: ImageVector, onClick: () -> Unit) {
     Box(Modifier.padding(start = 6.dp).size(36.dp).clip(CircleShape).background(Panel2).clickable { onClick() }, contentAlignment = Alignment.Center) {
-        Text(text, fontSize = 18.sp)
+        Icon(icon, null, Modifier.size(20.dp), tint = Txt)
     }
 }
 
@@ -167,9 +170,9 @@ fun ChatsTab(vm: AppVM) {
     var newGroup by remember { mutableStateOf(false) }
     val list = vm.convs.values.sortedByDescending { parseTs(vm.lastMsg(it.id)?.createdAt ?: it.createdAt) }
     Column(Modifier.fillMaxSize()) {
-        TabHeader("Conversas") { IconBtn("✉️") { newChat = true }; IconBtn("👥") { newGroup = true } }
+        TabHeader("Conversas") { IconBtn(Ico.Mail) { newChat = true }; IconBtn(Ico.Group) { newGroup = true } }
         if (list.isEmpty()) {
-            Text("Nenhuma conversa ainda.\nToque em ✉️ para falar com um contato ou em 👥 para criar um grupo.", color = Muted, modifier = Modifier.padding(32.dp))
+            Text("Nenhuma conversa ainda.\nToque no envelope para falar com um contato ou no ícone de pessoas para criar um grupo.", color = Muted, modifier = Modifier.padding(32.dp))
         }
         LazyColumn(Modifier.fillMaxSize()) {
             items(list, key = { it.id }) { c ->
@@ -182,7 +185,10 @@ fun ChatsTab(vm: AppVM) {
                 ) {
                     if (c.type == "group") Avatar(null, 48.dp, name = c.name, color = c.color) else Avatar(other, 48.dp, online = vm.isOnline(other))
                     Column(Modifier.weight(1f)) {
-                        Text((if (c.type == "group") "👥 " else "") + vm.convTitle(c), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (c.type == "group") Icon(Ico.Group, null, Modifier.size(20.dp).padding(end = 4.dp), tint = Muted)
+                            Text(vm.convTitle(c), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
                         Text(vm.preview(last, c), color = Muted, fontSize = 13.sp, maxLines = 1)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -220,10 +226,10 @@ fun ContactsTab(vm: AppVM) {
                     Avatar(p, 46.dp, online = vm.isOnline(p))
                     Column(Modifier.weight(1f)) {
                         Text(vm.dname(p.id), fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text("📱 ${fmtPhone(p.username)}" + (if (p.bio.isNotBlank()) " · ${p.bio}" else ""), color = Muted, fontSize = 12.sp, maxLines = 1)
+                        IconText(Ico.Phone, fmtPhone(p.username) + (if (p.bio.isNotBlank()) " · ${p.bio}" else ""), Muted, 12.sp)
                     }
-                    IconBtn("✏️") { nickFor = p.id }
-                    IconBtn("🗑") { removeFor = p.id }
+                    IconBtn(Ico.Edit) { nickFor = p.id }
+                    IconBtn(Ico.Delete) { removeFor = p.id }
                 }
             }
             if (others.isNotEmpty()) item { SectionLabel("Outros jogadores") }
@@ -232,7 +238,7 @@ fun ContactsTab(vm: AppVM) {
                     Avatar(p, 46.dp)
                     Column(Modifier.weight(1f)) {
                         Text(p.displayName, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text("📱 ${fmtPhone(p.username)}", color = Muted, fontSize = 12.sp)
+                        IconText(Ico.Phone, fmtPhone(p.username), Muted, 12.sp)
                     }
                     OzButton("Adicionar", { vm.addContact(p.id) })
                 }
@@ -273,7 +279,7 @@ fun ProfileTab(vm: AppVM) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Avatar(me, 96.dp, modifier = Modifier.clickable { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
             Text("Toque na foto para trocar", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-            Text("📱 ${fmtPhone(me.username)}", color = Muted, modifier = Modifier.padding(top = 4.dp))
+            IconText(Ico.Phone, fmtPhone(me.username), Muted, 14.sp, Modifier.padding(top = 4.dp))
         }
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             OzField(name, { name = it }, "Nome de exibição", maxLen = 30)
@@ -281,7 +287,7 @@ fun ProfileTab(vm: AppVM) {
             Text("Cor", color = Muted, fontSize = 12.sp)
             ColorChips(color, PALETTE) { color = it }
             OzButton("Salvar perfil", { vm.saveProfile(name, bio, color) }, Modifier.fillMaxWidth())
-            if (me.isAdmin) OzButton("🛠 Painel do mestre", { admin = true }, Modifier.fillMaxWidth())
+            if (me.isAdmin) OzButton("Painel do mestre", { admin = true }, Modifier.fillMaxWidth(), icon = Ico.Build)
             OzButton("Sair", { out = true }, Modifier.fillMaxWidth(), kind = 1)
         }
     }
@@ -306,7 +312,10 @@ fun AdminDialog(vm: AppVM, onDismiss: () -> Unit) {
     var newPw by remember { mutableStateOf("") }
     val users = vm.profiles.values.sortedBy { parseTs(it.createdAt) }
     OzModal(onDismiss) {
-        Text("🛠 Painel do mestre", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Ico.Build, null, Modifier.size(22.dp), tint = Accent)
+            Text("Painel do mestre", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
         SectionLabel("Criar perfis")
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OzField(qty, { qty = it.filter(Char::isDigit) }, "Quantidade (1 a 20)", keyboard = KeyboardType.Number, maxLen = 2)
@@ -344,7 +353,7 @@ fun AdminDialog(vm: AppVM, onDismiss: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Avatar(u, 34.dp)
                 Text(u.displayName, Modifier.weight(1f), maxLines = 1)
-                OzButton("🎭 Interpretar", { onDismiss(); vm.switchToNpc(u.id) })
+                OzButton("Interpretar", { onDismiss(); vm.switchToNpc(u.id) }, icon = Ico.Swap)
             }
         }
         SectionLabel("Perfis (${users.size})")
@@ -352,12 +361,15 @@ fun AdminDialog(vm: AppVM, onDismiss: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Avatar(u, 34.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(u.displayName + if (u.isAdmin) " ⭐" else "", maxLines = 1)
-                    Text("📱 ${fmtPhone(u.username)}", color = Muted, fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(u.displayName, maxLines = 1)
+                        if (u.isAdmin) Icon(Ico.Star, null, Modifier.size(15.dp), tint = Color(0xFFFFC107))
+                    }
+                    IconText(Ico.Phone, fmtPhone(u.username), Muted, 12.sp)
                 }
                 if (u.id != vm.meId) {
                     OzButton("Senha", { pwFor = u.id; newPw = "" }, kind = 1)
-                    OzButton("✕", { delFor = u.id }, kind = 2)
+                    OzButton("", { delFor = u.id }, kind = 2, icon = Ico.Close)
                 }
             }
         }

@@ -171,9 +171,9 @@ fun parseRoll(text: String, who: String): Roll? {
     val r = List(n) { rng.nextInt(s) + 1 }
     val total = r.sum() + mod
     val modTxt = if (mod != 0) (if (mod > 0) "+$mod" else "$mod") else ""
-    var t = "🎲 $who rolou ${n}d$s$modTxt: $r = $total"
+    var t = "$who rolou ${n}d$s$modTxt: $r = $total"
     if (n == 1 && s == 20) {
-        if (r[0] == 20) t += " ✨ CRÍTICO!" else if (r[0] == 1) t += " 💀 Falha crítica!"
+        if (r[0] == 20) t += " CRÍTICO!" else if (r[0] == 1) t += " Falha crítica!"
     }
     val note = m.groupValues[4].trim()
     if (note.isNotEmpty()) t += "  ($note)"

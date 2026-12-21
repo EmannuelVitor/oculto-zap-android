@@ -2,6 +2,7 @@
 
 package app.ocultozap
 
+import androidx.compose.material3.Icon
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -136,7 +137,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         /* cabeçalho */
         Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable { AudioPlayer.stop(); vm.activeChat = null }, contentAlignment = Alignment.Center) { Text("←", fontSize = 22.sp) }
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable { AudioPlayer.stop(); vm.activeChat = null }, contentAlignment = Alignment.Center) { Icon(Ico.Back, null, Modifier.size(24.dp), tint = Txt) }
             val other = if (c.type == "dm") vm.profiles[vm.otherOf(c)] else null
             Row(Modifier.weight(1f).clickable { info = true }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (c.type == "group") Avatar(null, 40.dp, name = c.name, color = c.color) else Avatar(other, 40.dp)
@@ -147,12 +148,12 @@ fun ChatScreen(vm: AppVM, cid: String) {
                     Text(sub, color = Muted, fontSize = 12.sp, maxLines = 1)
                 }
             }
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable { info = true }, contentAlignment = Alignment.Center) { Text("ⓘ", fontSize = 20.sp) }
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable { info = true }, contentAlignment = Alignment.Center) { Icon(Ico.Info, null, Modifier.size(22.dp), tint = Txt) }
         }
 
         /* mensagens */
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (rows.isEmpty()) item { Text("Diga olá 👋", color = Muted, modifier = Modifier.fillMaxWidth().padding(30.dp), textAlign = TextAlign.Center) }
+            if (rows.isEmpty()) item { Text("Diga olá!", color = Muted, modifier = Modifier.fillMaxWidth().padding(30.dp), textAlign = TextAlign.Center) }
             items(rows, key = { if (it is Row2.Msg) it.m.id else (it as Row2.Day).key }) { r ->
                 when (r) {
                     is Row2.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -169,15 +170,15 @@ fun ChatScreen(vm: AppVM, cid: String) {
         /* barra de envio */
         Row(Modifier.fillMaxWidth().background(Panel).padding(8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (recording) {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Panel2).clickable { finishRecording(false) }, contentAlignment = Alignment.Center) { Text("🗑", fontSize = 18.sp) }
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Panel2).clickable { finishRecording(false) }, contentAlignment = Alignment.Center) { Icon(Ico.Delete, null, Modifier.size(22.dp), tint = Txt) }
                 Row(Modifier.weight(1f).height(42.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("●", color = Danger, fontSize = 16.sp)
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(Danger))
                     Text(fmtDur(secs), fontWeight = FontWeight.Bold)
                     Text("Gravando…", color = Muted)
                 }
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Accent).clickable { finishRecording(true) }, contentAlignment = Alignment.Center) { Text("➤", fontSize = 18.sp) }
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Accent).clickable { finishRecording(true) }, contentAlignment = Alignment.Center) { Icon(Ico.Send, null, Modifier.size(22.dp), tint = Color.White) }
             } else {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Panel2).clickable { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) { Text("📎", fontSize = 18.sp) }
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Panel2).clickable { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) { Icon(Ico.Attach, null, Modifier.size(22.dp), tint = Txt) }
                 BasicTextField(
                     value = text, onValueChange = { text = it },
                     textStyle = TextStyle(color = Txt, fontSize = 16.sp),
@@ -189,9 +190,9 @@ fun ChatScreen(vm: AppVM, cid: String) {
                     Box(Modifier.size(42.dp).clip(CircleShape).background(Accent).clickable {
                         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginRecording()
                         else micPerm.launch(Manifest.permission.RECORD_AUDIO)
-                    }, contentAlignment = Alignment.Center) { Text("🎤", fontSize = 18.sp) }
+                    }, contentAlignment = Alignment.Center) { Icon(Ico.Mic, null, Modifier.size(22.dp), tint = Color.White) }
                 } else {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Accent).clickable { vm.sendText(cid, text); text = "" }, contentAlignment = Alignment.Center) { Text("➤", fontSize = 18.sp) }
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(Accent).clickable { vm.sendText(cid, text); text = "" }, contentAlignment = Alignment.Center) { Icon(Ico.Send, null, Modifier.size(22.dp), tint = Color.White) }
                 }
             }
         }
@@ -233,13 +234,14 @@ private fun Bubble(vm: AppVM, m: Message, group: Boolean, onDelete: (Message) ->
         ) {
             if (group && !mine) Text(vm.dname(m.senderId), color = hexColor(vm.profiles[m.senderId]?.color), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             when {
-                m.deleted -> Text("🚫 Mensagem apagada", color = Muted, fontStyle = FontStyle.Italic)
+                m.deleted -> IconText(Ico.Block, "Mensagem apagada", Muted, 14.sp)
                 m.kind == "image" && m.mediaPath != null -> {
                     val url = Supa.publicUrl(m.mediaPath)
                     AsyncImage(model = url, contentDescription = "foto", contentScale = ContentScale.FillWidth,
                         modifier = Modifier.widthIn(min = 180.dp, max = 280.dp).clip(RoundedCornerShape(10.dp)).clickable { onImage(url) })
                 }
                 m.kind == "audio" && m.mediaPath != null -> AudioBubble(vm, m)
+                m.kind == "roll" -> IconText(Ico.Dice, m.body ?: "", Txt, 15.sp)
                 else -> Text(m.body ?: "")
             }
             Text(fmtTime(parseTs(m.createdAt)), color = Color(0xFFB8B0D6), fontSize = 10.sp, modifier = Modifier.align(Alignment.End).padding(top = 2.dp))
@@ -258,7 +260,7 @@ private fun AudioBubble(vm: AppVM, m: Message) {
                 AudioPlayer.toggle(m.id, Supa.publicUrl(m.mediaPath ?: ""), onError = { vm.say("Não foi possível tocar o áudio.") })
             },
             contentAlignment = Alignment.Center,
-        ) { Text(if (playing) "⏸" else "▶", fontSize = 14.sp) }
+        ) { Icon(if (playing) Ico.Pause else Ico.Play, null, Modifier.size(20.dp), tint = Color.White) }
         LinearProgressIndicator(
             progress = { if (playing && dur > 0) (AudioPlayer.positionMs / 1000f / dur).coerceIn(0f, 1f) else 0f },
             modifier = Modifier.weight(1f), color = Color.White, trackColor = Color(0x33FFFFFF),

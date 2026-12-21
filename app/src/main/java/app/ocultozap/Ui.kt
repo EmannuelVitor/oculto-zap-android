@@ -2,6 +2,10 @@
 
 package app.ocultozap
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -134,13 +138,19 @@ fun OzField(
 
 /** kind: 0 principal, 1 discreto, 2 perigo */
 @Composable
-fun OzButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Int = 0, enabled: Boolean = true) {
+fun OzButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: Int = 0, enabled: Boolean = true, icon: ImageVector? = null) {
     val bg = when (kind) { 0 -> Accent; 1 -> Panel2; else -> Danger }
     Button(
         onClick = onClick, enabled = enabled, modifier = modifier,
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = Color.White, disabledContainerColor = bg.copy(alpha = 0.4f), disabledContentColor = Color.White.copy(alpha = 0.6f)),
-    ) { Text(text, fontWeight = FontWeight.SemiBold) }
+    ) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(18.dp))
+            if (text.isNotEmpty()) Spacer(Modifier.width(8.dp))
+        }
+        if (text.isNotEmpty()) Text(text, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
@@ -180,7 +190,7 @@ fun PersonRow(vm: AppVM, p: Profile, selected: Boolean? = null, onToggle: (() ->
         Avatar(p, 38.dp)
         Column(Modifier.weight(1f)) {
             Text(vm.dname(p.id), maxLines = 1)
-            Text("📱 ${fmtPhone(p.username)}", color = Muted, fontSize = 12.sp)
+            IconText(Ico.Phone, fmtPhone(p.username), Muted, 12.sp)
         }
         trailing()
     }
@@ -251,12 +261,19 @@ fun UserDialog(vm: AppVM, uid: String, onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Avatar(p, 90.dp)
             Text(if (mine) p.displayName else vm.dname(uid), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("📱 ${fmtPhone(p.username)}", color = Muted)
+            IconText(Ico.Phone, fmtPhone(p.username), Muted, 14.sp)
             if (p.bio.isNotBlank()) Text(p.bio)
-            Text(
-                if (vm.isOnline(p)) "🟢 online" else "Visto por último ${fmtDay(parseTs(p.lastSeen)).lowercase()} às ${fmtTime(parseTs(p.lastSeen))}",
-                color = Muted, fontSize = 13.sp,
-            )
+            if (vm.isOnline(p)) {
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF22C55E)))
+                    Text("online", color = Muted, fontSize = 13.sp)
+                }
+            } else {
+                Text(
+                    "Visto por último ${fmtDay(parseTs(p.lastSeen)).lowercase()} às ${fmtTime(parseTs(p.lastSeen))}",
+                    color = Muted, fontSize = 13.sp,
+                )
+            }
         }
         if (!mine) {
             OzButton("Mensagem", { vm.openDm(uid); onDismiss() }, Modifier.padding(top = 12.dp).fillMaxWidth())
@@ -293,7 +310,7 @@ fun GroupInfoDialog(vm: AppVM, cid: String, onDismiss: () -> Unit) {
                 }
                 if (admin && m.userId != vm.meId) {
                     if (m.role != "admin") OzButton("Admin", { vm.makeAdmin(cid, m.userId) }, kind = 1)
-                    OzButton("✕", { kick = m.userId }, kind = 2)
+                    OzButton("", { kick = m.userId }, kind = 2, icon = Ico.Close)
                 }
             }
         }

@@ -336,9 +336,9 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     fun preview(m: Message?, c: Conversation): String {
         if (m == null) return "Nenhuma mensagem ainda"
         var t = when {
-            m.deleted -> "🚫 Mensagem apagada"
-            m.kind == "image" -> "📷 Foto"
-            m.kind == "audio" -> "🎤 Áudio (${fmtDur(m.body?.toIntOrNull() ?: 0)})"
+            m.deleted -> "Mensagem apagada"
+            m.kind == "image" -> "Foto"
+            m.kind == "audio" -> "Áudio (${fmtDur(m.body?.toIntOrNull() ?: 0)})"
             else -> m.body ?: ""
         }
         if (m.kind == "system") return t
@@ -424,7 +424,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         val p = sb.from("profiles").select { filter { eq("username", num) } }.decodeList<Profile>().firstOrNull()
         when {
             p == null -> say("Número não encontrado. Confira com o jogador.")
-            p.id == meId -> say("Esse é você 🙂")
+            p.id == meId -> say("Esse é você.")
             else -> { sb.from("contacts").upsert(buildJsonObject { put("owner", meId); put("contact", p.id) }); loadContacts(); loadStories(); say("Contato adicionado") }
         }
     }

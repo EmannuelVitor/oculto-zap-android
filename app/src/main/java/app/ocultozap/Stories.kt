@@ -2,6 +2,8 @@
 
 package app.ocultozap
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -157,13 +159,13 @@ fun StoryViewer(vm: AppVM, uid: String, onClose: () -> Unit) {
                         Text(if (own) "Seu story" else vm.dname(uid), color = Color.White, fontWeight = FontWeight.Bold)
                         Text(fmtShort(parseTs(s.createdAt)), color = Color(0xCCFFFFFF), fontSize = 12.sp)
                     }
-                    Text("✕", color = Color.White, fontSize = 26.sp, modifier = Modifier.clickable { onClose() }.padding(6.dp))
+                    Icon(Ico.Close, null, tint = Color.White, modifier = Modifier.clickable { onClose() }.padding(6.dp).size(30.dp))
                 }
             }
             if (own) {
                 val n = vm.views.count { it.storyId == s.id }
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    OzButton("👁 $n visualizações", { paused = true; showViewers = true }, kind = 1)
+                    OzButton("$n visualizações", { paused = true; showViewers = true }, kind = 1, icon = Ico.Eye)
                     OzButton("Apagar", { paused = true; confirmDel = true }, kind = 2)
                 }
             }
