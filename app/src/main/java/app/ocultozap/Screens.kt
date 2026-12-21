@@ -243,7 +243,7 @@ fun ContactsTab(vm: AppVM) {
         }
         LazyColumn(Modifier.fillMaxSize()) {
             item { SectionLabel("Meus contatos (${mine.size})") }
-            if (mine.isEmpty()) item { Text("Você ainda não tem contatos.", color = Muted, modifier = Modifier.padding(horizontal = 16.dp)) }
+            if (mine.isEmpty()) item { EmptyState(Ico.Group, "Sem contatos ainda", "Digite o número de um jogador acima ou escolha alguém em Outros jogadores.") }
             items(mine, key = { "m" + it.id }) { p ->
                 Row(Modifier.fillMaxWidth().clickable { vm.openDm(p.id) }.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Avatar(p, 46.dp, online = vm.isOnline(p))
@@ -254,6 +254,7 @@ fun ContactsTab(vm: AppVM) {
                     IconBtn(Ico.Edit) { nickFor = p.id }
                     IconBtn(Ico.Delete) { removeFor = p.id }
                 }
+                Box(Modifier.padding(start = 74.dp).fillMaxWidth().height(1.dp).background(Line.copy(alpha = 0.5f)))
             }
             if (others.isNotEmpty()) item { SectionLabel("Outros jogadores") }
             items(others, key = { "o" + it.id }) { p ->
@@ -362,7 +363,7 @@ fun AdminDialog(vm: AppVM, onDismiss: () -> Unit) {
         if (result.isNotEmpty()) {
             Text("Anote agora, a senha não aparece de novo:", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(result, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Bg).padding(10.dp))
+                Text(result, modifier = Modifier.fillMaxWidth().clip(cut(10.dp)).background(Bg).border(1.dp, Line, cut(10.dp)).padding(10.dp))
             }
         }
         SectionLabel("NPCs (contas que só você usa)")

@@ -13,6 +13,8 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -73,19 +75,22 @@ fun StoriesTab(vm: AppVM) {
         LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Row(
-                    Modifier.fillMaxWidth().clickable { if (mine.isNotEmpty()) viewer = me.id else create = true }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(cut(16.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF2A1659), Panel2))).border(1.dp, Line, cut(16.dp))
+                        .clickable { if (mine.isNotEmpty()) viewer = me.id else create = true }.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Avatar(me, 52.dp, ring = if (mine.isNotEmpty()) 1 else 0)
+                    Avatar(me, 54.dp, ring = if (mine.isNotEmpty()) 1 else 0)
                     Column(Modifier.weight(1f)) {
-                        Text("Meu story", fontWeight = FontWeight.SemiBold)
-                        Text(if (mine.isNotEmpty()) "${mine.size} ativo(s) · toque para ver" else "Toque para adicionar", color = Muted, fontSize = 13.sp)
+                        Text("Meu story", fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        Text(if (mine.isNotEmpty()) "${mine.size} ativo(s) · toque para ver" else "Toque para adicionar", color = AccentSoft, fontSize = 13.sp)
                     }
+                    Icon(Ico.Add, null, Modifier.size(22.dp), tint = AccentSoft)
                 }
             }
             item { SectionLabel("Atualizações recentes") }
             if (users.isEmpty()) item {
-                Text("Nenhum story dos seus contatos.\nVocê só vê stories de quem está na sua lista de contatos.", color = Muted, modifier = Modifier.padding(24.dp), textAlign = TextAlign.Center)
+                EmptyState(Ico.Stories, "Nenhum story por aqui", "Você só vê stories de quem está na sua lista de contatos. Eles somem em 24 horas.")
             }
             items(users, key = { it }) { u ->
                 val l = vm.storiesOf(u)
@@ -96,10 +101,11 @@ fun StoriesTab(vm: AppVM) {
                 ) {
                     Avatar(vm.profiles[u], 52.dp, ring = if (all) 2 else 1)
                     Column(Modifier.weight(1f)) {
-                        Text(vm.dname(u), fontWeight = FontWeight.SemiBold)
-                        Text("${fmtShort(parseTs(l.last().createdAt))} · ${l.size} story(s)", color = Muted, fontSize = 13.sp)
+                        Text(vm.dname(u), fontWeight = if (all) FontWeight.SemiBold else FontWeight.Black, fontSize = 16.sp)
+                        Text("${fmtShort(parseTs(l.last().createdAt))} · ${l.size} story(s)", color = if (all) Muted else AccentSoft, fontSize = 13.sp)
                     }
                 }
+                Box(Modifier.padding(start = 82.dp).fillMaxWidth().height(1.dp).background(Line.copy(alpha = 0.5f)))
             }
         }
     }
@@ -140,6 +146,8 @@ fun StoryViewer(vm: AppVM, uid: String, onClose: () -> Unit) {
                 Text(s.body, color = Color.White, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x99000000)).padding(horizontal = 20.dp, vertical = 12.dp).padding(bottom = 64.dp))
             }
+            Box(Modifier.fillMaxWidth().height(150.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))))
+            Box(Modifier.fillMaxWidth().height(130.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
             Row(Modifier.fillMaxSize().padding(top = 90.dp, bottom = 80.dp)) {
                 Box(Modifier.weight(0.35f).fillMaxHeight().pointerInput(idx) { detectTapGestures(onTap = { if (idx > 0) idx-- }) })
                 Box(Modifier.weight(0.65f).fillMaxHeight().pointerInput(idx) { detectTapGestures(onTap = { if (idx < list.lastIndex) idx++ else onClose() }) })
@@ -149,7 +157,7 @@ fun StoryViewer(vm: AppVM, uid: String, onClose: () -> Unit) {
                     list.forEachIndexed { i, _ ->
                         Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x4DFFFFFF))) {
                             val frac = if (i < idx) 1f else if (i == idx) progress.value else 0f
-                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color.White))
+                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Brush.horizontalGradient(listOf(AccentSoft, Color.White))))
                         }
                     }
                 }
@@ -210,16 +218,16 @@ fun StoryCreate(vm: AppVM, onClose: () -> Unit) {
 
     OzModal(onClose) {
         Text("Novo story", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).clip(RoundedCornerShape(10.dp)).background(Bg).padding(3.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).clip(cut(10.dp)).background(Bg).padding(3.dp)) {
             listOf("Texto" to false, "Foto" to true).forEach { (t, v) ->
                 Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (photo == v) Accent else Bg).clickable { photo = v }.padding(9.dp),
+                    Modifier.weight(1f).clip(cut(8.dp)).then(if (photo == v) Modifier.background(Brand) else Modifier.background(Bg)).clickable { photo = v }.padding(9.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(t, color = if (photo == v) Color.White else Muted) }
+                ) { Text(t, fontWeight = FontWeight.Bold, color = if (photo == v) Color.White else Muted) }
             }
         }
         if (!photo) {
-            Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(14.dp)).background(hexColor(bg)).padding(16.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(220.dp).clip(cut(18.dp)).background(hexColor(bg)).padding(16.dp), contentAlignment = Alignment.Center) {
                 BasicTextField(
                     value = text, onValueChange = { if (it.length <= 280) text = it },
                     textStyle = TextStyle(color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
