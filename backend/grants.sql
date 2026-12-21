@@ -14,6 +14,7 @@ grant update (display_name, bio, color, avatar_path, last_seen) on public.profil
 grant update (name, color)  on public.conversations to authenticated;
 grant update (last_read_at) on public.conversation_members to authenticated;
 grant update (deleted)      on public.messages to authenticated;
+grant update on public.push_tokens to authenticated; -- o app registra o aparelho com upsert (a RLS limita as linhas ao próprio usuário)
 
 grant usage, select on all sequences in schema public to authenticated;
 

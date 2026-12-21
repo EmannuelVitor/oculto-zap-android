@@ -50,6 +50,7 @@ Deno.serve(async (req) => {
   const body = conv?.type === "group" ? `${shown}: ${text}` : text;
   const at = await accessToken();
 
+  const results: string[] = [];
   await Promise.all(toks.map(async ({ token }) => {
     const r = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
       method: "POST",
@@ -63,10 +64,12 @@ Deno.serve(async (req) => {
         },
       }),
     });
+    const e = r.ok ? "" : await r.text();
+    results.push(String(r.status));
+    if (!r.ok) console.error("FCM", r.status, e);
     if (r.status === 404 || r.status === 400) {
-      const e = await r.text();
       if (/UNREGISTERED|NOT_FOUND|INVALID_ARGUMENT/.test(e)) await sb.from("push_tokens").delete().eq("token", token);
     }
   }));
-  return new Response("ok");
+  return new Response("enviado: " + results.join(","));
 });
