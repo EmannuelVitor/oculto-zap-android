@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
 
   const [{ data: conv }, { data: sender }, { data: mem }] = await Promise.all([
     sb.from("conversations").select("type,name").eq("id", m.conversation_id).single(),
-    sb.from("profiles").select("display_name").eq("id", m.sender_id).single(),
+    sb.from("profiles").select("display_name, username, is_npc").eq("id", m.sender_id).single(),
     sb.from("conversation_members").select("user_id").eq("conversation_id", m.conversation_id),
   ]);
   const ids = (mem ?? []).map((x) => x.user_id).filter((id) => id !== m.sender_id);
@@ -42,8 +42,12 @@ Deno.serve(async (req) => {
   if (!toks?.length) return new Response("no tokens");
 
   const text = m.kind === "image" ? "📷 Foto" : m.kind === "audio" ? "🎤 Áudio" : (m.body ?? "");
-  const title = conv?.type === "group" ? conv.name : sender?.display_name;
-  const body = conv?.type === "group" ? `${sender?.display_name}: ${text}` : text;
+  const d = String(sender?.username ?? "").replace(/\D/g, "");
+  const shown = sender?.is_npc
+    ? (d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d)
+    : sender?.display_name;
+  const title = conv?.type === "group" ? conv.name : shown;
+  const body = conv?.type === "group" ? `${shown}: ${text}` : text;
   const at = await accessToken();
 
   await Promise.all(toks.map(async ({ token }) => {

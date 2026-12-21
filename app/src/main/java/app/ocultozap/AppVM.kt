@@ -317,7 +317,11 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     fun dname(id: String?): String {
         if (id == null) return ""
         val ct = contacts.firstOrNull { it.contact == id }
-        return ct?.nickname?.takeIf { it.isNotBlank() } ?: profiles[id]?.displayName ?: "Desconhecido"
+        ct?.nickname?.takeIf { it.isNotBlank() }?.let { return it }
+        val p = profiles[id] ?: return "Desconhecido"
+        // Para os jogadores, um NPC que não está nos contatos aparece só pelo número, como um contato desconhecido
+        if (p.isNpc && me?.isAdmin != true) return fmtPhone(p.username)
+        return p.displayName
     }
     fun otherOf(c: Conversation): String? = members[c.id]?.firstOrNull { it.userId != meId }?.userId
     fun convTitle(c: Conversation): String = if (c.type == "group") c.name ?: "Grupo" else dname(otherOf(c))

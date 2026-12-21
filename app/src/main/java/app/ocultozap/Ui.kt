@@ -216,8 +216,10 @@ fun ColorChips(selected: String, colors: List<String>, onPick: (String) -> Unit)
 fun NewChatDialog(vm: AppVM, onDismiss: () -> Unit) {
     OzModal(onDismiss) {
         Text("Nova conversa", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        val list = vm.contacts.mapNotNull { vm.profiles[it.contact] }
-        if (list.isEmpty()) Text("Adicione contatos primeiro (aba Contatos).", color = Muted, modifier = Modifier.padding(top = 10.dp))
+        val asNpc = vm.me?.isNpc == true
+        val list = if (asNpc) vm.profiles.values.filter { it.id != vm.meId && !it.isNpc }.sortedBy { it.displayName.lowercase() }
+                   else vm.contacts.mapNotNull { vm.profiles[it.contact] }
+        if (list.isEmpty()) Text(if (asNpc) "Nenhum jogador encontrado." else "Adicione contatos primeiro (aba Contatos).", color = Muted, modifier = Modifier.padding(top = 10.dp))
         list.forEach { p -> PersonRow(vm, p, onClick = { vm.openDm(p.id); onDismiss() }) }
         OzButton("Fechar", onDismiss, Modifier.padding(top = 12.dp).fillMaxWidth(), kind = 1)
     }
