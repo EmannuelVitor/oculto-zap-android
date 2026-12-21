@@ -172,7 +172,6 @@ fun HomeScreen(vm: AppVM) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().statusBarsPadding()) {
             vm.update?.let { u ->
-                val ctx = LocalContext.current
                 Row(
                     Modifier.fillMaxWidth().background(AccentDeep).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -181,10 +180,7 @@ fun HomeScreen(vm: AppVM) {
                         Text("Nova versão ${u.versionName} disponível", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Txt)
                         if (u.notes.isNotBlank()) Text(u.notes, fontSize = 12.sp, color = Muted, maxLines = 2)
                     }
-                    OzButton("Baixar", {
-                        try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(u.url))) }
-                        catch (e: Exception) { vm.say("Não consegui abrir o link de download.") }
-                    })
+                    OzButton(vm.updating?.let { "Baixando $it%" } ?: "Atualizar", { vm.installUpdate() }, enabled = vm.updating == null)
                 }
             }
             vm.pushWarn?.let { w ->

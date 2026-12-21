@@ -157,6 +157,35 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     var update by mutableStateOf<AppUpdate?>(null)
         private set
 
+    /** Progresso do download da atualização (0 a 100); null = nada sendo baixado. */
+    var updating by mutableStateOf<Int?>(null)
+        private set
+
+    fun installUpdate() {
+        val u = update ?: return
+        if (updating != null) return
+        val ctx = getApplication<Application>()
+        if (!u.url.startsWith("https://")) { say("O link da atualização é inválido."); return }
+        if (!Updater.canInstall(ctx)) {
+            say("Libere \"Instalar apps desconhecidos\" para o Oculto-zap e toque em Atualizar de novo.")
+            Updater.openPermission(ctx)
+            return
+        }
+        viewModelScope.launch {
+            updating = 0
+            try {
+                val f = Updater.download(ctx, u.url) { updating = it }
+                Updater.install(ctx, f)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say("Não consegui baixar a atualização. Confira a internet e tente de novo.")
+            } finally {
+                updating = null
+            }
+        }
+    }
+
     private suspend fun checkUpdate() {
         try {
             val u = sb.from("app_update").select { limit(1) }.decodeList<AppUpdate>().firstOrNull()
