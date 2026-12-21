@@ -19,6 +19,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -70,28 +77,40 @@ fun AuthScreen(vm: AppVM) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Bg)) {
+        // fundo: faixas roxas diagonais, no clima do ícone do app
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height
+            drawPath(Path().apply { moveTo(0f, 0f); lineTo(w * 0.78f, 0f); lineTo(w * 0.34f, h * 0.46f); lineTo(0f, h * 0.38f); close() }, Brush.linearGradient(listOf(Color(0xFF2A1166), Color(0xFF0A0712))))
+            drawPath(Path().apply { moveTo(w, h * 0.30f); lineTo(w, h); lineTo(w * 0.18f, h); close() }, Brush.linearGradient(listOf(Color(0xFF0A0712), Color(0xFF3B1580))))
+            drawPath(Path().apply { moveTo(w * 0.78f, 0f); lineTo(w, 0f); lineTo(w, h * 0.12f); lineTo(w * 0.62f, h * 0.30f); close() }, Color(0x337C3AED))
+        }
+    }
+    Box(Modifier.fillMaxSize().systemBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.widthIn(max = 420.dp).padding(20.dp).clip(RoundedCornerShape(18.dp)).background(Panel).padding(22.dp)
+            Modifier.widthIn(max = 420.dp).padding(20.dp).clip(cut(24.dp)).background(Panel.copy(alpha = 0.94f)).border(1.dp, Line, cut(24.dp)).padding(22.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Oculto-zap", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Mensagens só para a mesa.", color = Muted)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.width(6.dp).height(34.dp).background(Brand))
+                Text("Oculto-zap", fontSize = 32.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, letterSpacing = (-0.5).sp)
+            }
+            Text("Mensagens só para a mesa.", color = AccentSoft, fontWeight = FontWeight.Medium)
             if (!Supa.configured) {
                 Text("App sem servidor configurado. Preencha oz.properties (SUPABASE_URL e SUPABASE_ANON_KEY) e gere o APK de novo.", color = Danger)
                 return@Column
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Bg).padding(3.dp)) {
+            Row(Modifier.fillMaxWidth().clip(cut(10.dp)).background(Bg).padding(3.dp)) {
                 listOf("Entrar" to false, "Criar conta" to true).forEach { (t, v) ->
                     Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (signup == v) Accent else Bg)
+                        Modifier.weight(1f).clip(cut(8.dp)).then(if (signup == v) Modifier.background(Brand) else Modifier.background(Bg))
                             .clickable { signup = v; err = "" }.padding(10.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(t, color = if (signup == v) androidx.compose.ui.graphics.Color.White else Muted) }
+                    ) { Text(t, fontWeight = FontWeight.Bold, color = if (signup == v) androidx.compose.ui.graphics.Color.White else Muted) }
                 }
             }
-            OzField(phone, { phone = it }, "Número de celular (fictício)", keyboard = KeyboardType.Phone, maxLen = 20)
+            OzField(phone, { phone = it }, "Número de celular", keyboard = KeyboardType.Phone, maxLen = 20)
             if (signup) OzField(name, { name = it }, "Nome de exibição", maxLen = 30)
             OzField(pw, { pw = it }, "Senha", password = true, keyboard = KeyboardType.Password, maxLen = 60)
             if (signup) OzField(invite, { invite = it }, "Código de convite", maxLen = 60)
@@ -100,7 +119,7 @@ fun AuthScreen(vm: AppVM) {
                 if (busy) "Aguarde…" else if (signup) "Criar conta" else "Entrar",
                 {
                     val num = normPhone(phone)
-                    if (num.length !in 8..15) { err = "Digite um número com 8 a 15 dígitos (pode ser inventado)."; return@OzButton }
+                    if (num.length !in 8..15) { err = "Digite um número com 8 a 15 dígitos."; return@OzButton }
                     busy = true; err = ""
                     scope.launch {
                         val r = if (signup) vm.signup(phone, pw, name, invite) else vm.login(phone, pw)
@@ -122,6 +141,8 @@ fun HomeScreen(vm: AppVM) {
     Scaffold(
         containerColor = Bg,
         bottomBar = {
+            Column {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Accent, Color.Transparent))))
             NavigationBar(containerColor = Panel) {
                 listOf(Ico.Chat to "Conversas", Ico.Stories to "Stories", Ico.Group to "Contatos", Ico.Settings to "Perfil").forEachIndexed { i, (ic, label) ->
                     NavigationBarItem(
@@ -131,9 +152,10 @@ fun HomeScreen(vm: AppVM) {
                             else Icon(ic, null)
                         },
                         label = { Text(label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, unselectedIconColor = Muted, selectedTextColor = Accent, unselectedTextColor = Muted, indicatorColor = Panel2),
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color.White, unselectedIconColor = Muted, selectedTextColor = AccentSoft, unselectedTextColor = Muted, indicatorColor = AccentDeep),
                     )
                 }
+            }
             }
         },
     ) { pad ->
@@ -151,15 +173,15 @@ fun HomeScreen(vm: AppVM) {
 @Composable
 fun TabHeader(title: String, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        ScreenTitle(title, Modifier.weight(1f))
         actions()
     }
 }
 
 @Composable
 fun IconBtn(icon: ImageVector, onClick: () -> Unit) {
-    Box(Modifier.padding(start = 6.dp).size(36.dp).clip(CircleShape).background(Panel2).clickable { onClick() }, contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(20.dp), tint = Txt)
+    Box(Modifier.padding(start = 8.dp).size(38.dp).clip(cut(10.dp)).background(Panel2).border(1.dp, Line, cut(10.dp)).clickable { onClick() }, contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(20.dp), tint = AccentSoft)
     }
 }
 
@@ -172,7 +194,7 @@ fun ChatsTab(vm: AppVM) {
     Column(Modifier.fillMaxSize()) {
         TabHeader("Conversas") { IconBtn(Ico.Mail) { newChat = true }; IconBtn(Ico.Group) { newGroup = true } }
         if (list.isEmpty()) {
-            Text("Nenhuma conversa ainda.\nToque no envelope para falar com um contato ou no ícone de pessoas para criar um grupo.", color = Muted, modifier = Modifier.padding(32.dp))
+            EmptyState(Ico.Chat, "Nenhuma conversa ainda", "Toque no envelope para falar com um contato ou no ícone de pessoas para criar um grupo.")
         }
         LazyColumn(Modifier.fillMaxSize()) {
             items(list, key = { it.id }) { c ->
@@ -186,16 +208,17 @@ fun ChatsTab(vm: AppVM) {
                     if (c.type == "group") Avatar(null, 48.dp, name = c.name, color = c.color) else Avatar(other, 48.dp, online = vm.isOnline(other))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (c.type == "group") Icon(Ico.Group, null, Modifier.size(20.dp).padding(end = 4.dp), tint = Muted)
-                            Text(vm.convTitle(c), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            if (c.type == "group") Icon(Ico.Group, null, Modifier.size(20.dp).padding(end = 4.dp), tint = AccentSoft)
+                            Text(vm.convTitle(c), fontWeight = if (u > 0) FontWeight.Black else FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
                         }
-                        Text(vm.preview(last, c), color = Muted, fontSize = 13.sp, maxLines = 1)
+                        Text(vm.preview(last, c), color = if (u > 0) Txt else Muted, fontWeight = if (u > 0) FontWeight.Medium else FontWeight.Normal, fontSize = 13.sp, maxLines = 1)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (last != null) fmtShort(parseTs(last.createdAt)) else "", color = Muted, fontSize = 11.sp)
-                        if (u > 0) Box(Modifier.clip(CircleShape).background(Accent).padding(horizontal = 7.dp, vertical = 2.dp)) { Text("$u", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        Text(if (last != null) fmtShort(parseTs(last.createdAt)) else "", color = if (u > 0) AccentSoft else Muted, fontSize = 11.sp)
+                        if (u > 0) Box(Modifier.clip(cut(7.dp)).background(Brand).padding(horizontal = 8.dp, vertical = 2.dp)) { Text("$u", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
+                Box(Modifier.padding(start = 76.dp).fillMaxWidth().height(1.dp).background(Line.copy(alpha = 0.5f)))
             }
         }
     }
@@ -276,8 +299,8 @@ fun ProfileTab(vm: AppVM) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         TabHeader("Perfil")
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Avatar(me, 96.dp, modifier = Modifier.clickable { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF2A1659), Color.Transparent))).padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Avatar(me, 104.dp, ring = 1, modifier = Modifier.clickable { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
             Text("Toque na foto para trocar", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             IconText(Ico.Phone, fmtPhone(me.username), Muted, 14.sp, Modifier.padding(top = 4.dp))
         }

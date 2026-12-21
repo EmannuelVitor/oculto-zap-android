@@ -14,6 +14,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -136,7 +138,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
 
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         /* cabeçalho */
-        Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF241247), Panel))).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).clickable { AudioPlayer.stop(); vm.activeChat = null }, contentAlignment = Alignment.Center) { Icon(Ico.Back, null, Modifier.size(24.dp), tint = Txt) }
             val other = if (c.type == "dm") vm.profiles[vm.otherOf(c)] else null
             Row(Modifier.weight(1f).clickable { info = true }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -151,13 +153,15 @@ fun ChatScreen(vm: AppVM, cid: String) {
             Box(Modifier.size(40.dp).clip(CircleShape).clickable { info = true }, contentAlignment = Alignment.Center) { Icon(Ico.Info, null, Modifier.size(22.dp), tint = Txt) }
         }
 
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Brand))
+
         /* mensagens */
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (rows.isEmpty()) item { Text("Diga olá!", color = Muted, modifier = Modifier.fillMaxWidth().padding(30.dp), textAlign = TextAlign.Center) }
+            if (rows.isEmpty()) item { EmptyState(Ico.Chat, "Diga olá!", "Ainda não há mensagens aqui. Escreva algo, mande uma foto ou um áudio, ou role dados com /roll 2d20+3.") }
             items(rows, key = { if (it is Row2.Msg) it.m.id else (it as Row2.Day).key }) { r ->
                 when (r) {
-                    is Row2.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(r.label, color = Muted, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Panel2).padding(horizontal = 10.dp, vertical = 3.dp))
+                    is Row2.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                        Text(r.label.uppercase(), color = AccentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.clip(cut(8.dp)).background(Panel2).border(1.dp, Line, cut(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp))
                     }
                     is Row2.Msg -> Bubble(vm, r.m, c.type == "group", onDelete = { delMsg = it }, onImage = { bigImage = it })
                 }
@@ -166,6 +170,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
 
         /* dica de dados */
         Text("Dica: /roll 2d20+3 rola dados no chat", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().background(Panel).padding(horizontal = 14.dp, vertical = 3.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
 
         /* barra de envio */
         Row(Modifier.fillMaxWidth().background(Panel).padding(8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -183,16 +188,16 @@ fun ChatScreen(vm: AppVM, cid: String) {
                     value = text, onValueChange = { text = it },
                     textStyle = TextStyle(color = Txt, fontSize = 16.sp),
                     cursorBrush = SolidColor(Accent), maxLines = 5,
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(Bg).padding(horizontal = 14.dp, vertical = 11.dp),
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(Bg).border(1.dp, Line, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 11.dp),
                     decorationBox = { inner -> Box { if (text.isEmpty()) Text("Mensagem", color = Muted, fontSize = 16.sp); inner() } },
                 )
                 if (text.isBlank()) {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Accent).clickable {
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(Brand).clickable {
                         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginRecording()
                         else micPerm.launch(Manifest.permission.RECORD_AUDIO)
                     }, contentAlignment = Alignment.Center) { Icon(Ico.Mic, null, Modifier.size(22.dp), tint = Color.White) }
                 } else {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Accent).clickable { vm.sendText(cid, text); text = "" }, contentAlignment = Alignment.Center) { Icon(Ico.Send, null, Modifier.size(22.dp), tint = Color.White) }
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(Brand).clickable { vm.sendText(cid, text); text = "" }, contentAlignment = Alignment.Center) { Icon(Ico.Send, null, Modifier.size(22.dp), tint = Color.White) }
                 }
             }
         }
@@ -221,16 +226,19 @@ private fun Bubble(vm: AppVM, m: Message, group: Boolean, onDelete: (Message) ->
         return
     }
     val mine = m.senderId == vm.meId
-    val bg = when {
-        m.kind == "roll" -> Color(0xFF2E1B66)
-        mine -> Mine
-        else -> Theirs
+    val roll = m.kind == "roll"
+    val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = if (mine) 16.dp else 4.dp, bottomEnd = if (mine) 4.dp else 16.dp)
+    val fill = when {
+        roll -> Brush.linearGradient(listOf(Color(0xFF3B1F8F), Color(0xFF1B0F3F)))
+        mine -> BrandSoft
+        else -> Brush.linearGradient(listOf(Theirs, Theirs))
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Column(
-            Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(14.dp)).background(bg)
+            Modifier.widthIn(max = 300.dp).clip(shape).background(fill)
+                .then(if (roll) Modifier.border(1.dp, AccentSoft, shape) else if (!mine) Modifier.border(1.dp, Line, shape) else Modifier)
                 .then(if (mine && !m.deleted) Modifier.combinedClickable(onClick = {}, onLongClick = { onDelete(m) }) else Modifier)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 11.dp, vertical = 7.dp),
         ) {
             if (group && !mine) Text(vm.dname(m.senderId), color = hexColor(vm.profiles[m.senderId]?.color), fontWeight = FontWeight.Bold, fontSize = 12.sp)
             when {

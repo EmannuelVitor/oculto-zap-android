@@ -8,8 +8,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,16 +56,25 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 
-val Bg = Color(0xFF0E0B16)
-val Panel = Color(0xFF161225)
-val Panel2 = Color(0xFF1D1832)
-val Line = Color(0xFF2A2342)
+val Bg = Color(0xFF0A0712)
+val Panel = Color(0xFF130E22)
+val Panel2 = Color(0xFF1E1736)
+val Line = Color(0xFF2F2650)
 val Muted = Color(0xFF9A93B5)
 val Accent = Color(0xFF8B5CF6)
+val AccentDeep = Color(0xFF5B21B6)
+val AccentSoft = Color(0xFFA78BFA)
 val Mine = Color(0xFF4C2FA8)
 val Theirs = Color(0xFF221C3A)
 val Danger = Color(0xFFEF4444)
-val Txt = Color(0xFFECE8F7)
+val Txt = Color(0xFFF1EDFB)
+
+/** Degradê de marca (roxo) usado em botões, balões e destaques. */
+val Brand = Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF5B21B6)))
+val BrandSoft = Brush.linearGradient(listOf(Color(0xFF6D3FE0), Color(0xFF3B1F8F)))
+
+/** Canto cortado em diagonal, assinatura visual do app. */
+fun cut(size: Dp = 12.dp) = CutCornerShape(topStart = size, bottomEnd = size)
 
 @Composable
 fun OzTheme(content: @Composable () -> Unit) {
@@ -142,26 +156,51 @@ fun OzButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, k
     val bg = when (kind) { 0 -> Accent; 1 -> Panel2; else -> Danger }
     Button(
         onClick = onClick, enabled = enabled, modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = cut(10.dp),
+        border = if (kind == 1) BorderStroke(1.dp, Line) else null,
         colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = Color.White, disabledContainerColor = bg.copy(alpha = 0.4f), disabledContentColor = Color.White.copy(alpha = 0.6f)),
     ) {
         if (icon != null) {
             Icon(icon, null, Modifier.size(18.dp))
             if (text.isNotEmpty()) Spacer(Modifier.width(8.dp))
         }
-        if (text.isNotEmpty()) Text(text, fontWeight = FontWeight.SemiBold)
+        if (text.isNotEmpty()) Text(text, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
     }
 }
 
 @Composable
 fun SectionLabel(text: String) {
-    Text(text.uppercase(), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp))
+    Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.width(4.dp).height(12.dp).background(Brand))
+        Text(text.uppercase(), color = AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+    }
+}
+
+/** Título de tela: barra roxa + texto pesado e inclinado. */
+@Composable
+fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.width(5.dp).height(26.dp).background(Brand))
+        Text(text, fontSize = 24.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, letterSpacing = (-0.3).sp)
+    }
+}
+
+/** Tela vazia com ícone grande, título e explicação. */
+@Composable
+fun EmptyState(icon: ImageVector, title: String, hint: String, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(72.dp).clip(cut(18.dp)).background(Panel2).border(1.dp, Line, cut(18.dp)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(34.dp), tint = AccentSoft)
+        }
+        Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(hint, color = Muted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
 }
 
 @Composable
 fun OzModal(onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(16.dp), color = Panel, modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = cut(22.dp), color = Panel, border = BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()), content = content)
         }
     }
