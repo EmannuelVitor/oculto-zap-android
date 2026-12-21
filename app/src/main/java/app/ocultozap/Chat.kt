@@ -143,7 +143,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
 
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         /* cabeçalho */
-        Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF241247), Panel))).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Panel2, Panel))).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).clickable { AudioPlayer.stop(); vm.activeChat = null }, contentAlignment = Alignment.Center) { Icon(Ico.Back, null, Modifier.size(24.dp), tint = Txt) }
             val other = if (c.type == "dm") vm.profiles[vm.otherOf(c)] else null
             Row(Modifier.weight(1f).clickable { info = true }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -188,7 +188,13 @@ fun ChatScreen(vm: AppVM, cid: String) {
             }
         }
 
-        /* dica de dados */
+        /* quem envia (Mestre vestindo um NPC) e dica de dados */
+        if (vm.npcMode) {
+            Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 14.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Ico.Swap, null, Modifier.size(14.dp), tint = Accent)
+                Text("Enviando como ${vm.me?.displayName ?: ""}", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
         Text("Dica: /roll 2d20+3 rola dados no chat", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().background(Panel).padding(horizontal = 14.dp, vertical = 3.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
 
@@ -201,7 +207,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
                     Text(fmtDur(secs), fontWeight = FontWeight.Bold)
                     Text("Gravando…", color = Muted)
                 }
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Accent).clickable { finishRecording(true) }, contentAlignment = Alignment.Center) { Icon(Ico.Send, null, Modifier.size(22.dp), tint = Color.White) }
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Accent).clickable { finishRecording(true) }, contentAlignment = Alignment.Center) { Icon(Ico.Send, null, Modifier.size(22.dp), tint = OnAccent) }
             } else {
                 Box(Modifier.size(42.dp).clip(CircleShape).background(Panel2).clickable { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) { Icon(Ico.Attach, null, Modifier.size(22.dp), tint = Txt) }
                 BasicTextField(
@@ -215,9 +221,9 @@ fun ChatScreen(vm: AppVM, cid: String) {
                     Box(Modifier.size(42.dp).clip(CircleShape).background(Brand).clickable {
                         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginRecording()
                         else micPerm.launch(Manifest.permission.RECORD_AUDIO)
-                    }, contentAlignment = Alignment.Center) { Icon(Ico.Mic, null, Modifier.size(22.dp), tint = Color.White) }
+                    }, contentAlignment = Alignment.Center) { Icon(Ico.Mic, null, Modifier.size(22.dp), tint = OnAccent) }
                 } else {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Brand).clickable { vm.sendText(cid, text); text = "" }, contentAlignment = Alignment.Center) { Icon(Ico.Send, null, Modifier.size(22.dp), tint = Color.White) }
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(Brand).clickable { vm.sendText(cid, text); text = "" }, contentAlignment = Alignment.Center) { Icon(Ico.Send, null, Modifier.size(22.dp), tint = OnAccent) }
                 }
             }
         }
@@ -249,7 +255,7 @@ private fun Bubble(vm: AppVM, m: Message, group: Boolean, onDelete: (Message) ->
     val roll = m.kind == "roll"
     val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = if (mine) 16.dp else 4.dp, bottomEnd = if (mine) 4.dp else 16.dp)
     val fill = when {
-        roll -> Brush.linearGradient(listOf(Color(0xFF3B1F8F), Color(0xFF1B0F3F)))
+        roll -> Brush.linearGradient(listOf(Color(0xFF3A2E57), Color(0xFF232533)))
         mine -> BrandSoft
         else -> Brush.linearGradient(listOf(Theirs, Theirs))
     }
@@ -288,7 +294,7 @@ private fun AudioBubble(vm: AppVM, m: Message) {
                 AudioPlayer.toggle(m.id, Supa.publicUrl(m.mediaPath ?: ""), onError = { vm.say("Não foi possível tocar o áudio.") })
             },
             contentAlignment = Alignment.Center,
-        ) { Icon(if (playing) Ico.Pause else Ico.Play, null, Modifier.size(20.dp), tint = Color.White) }
+        ) { Icon(if (playing) Ico.Pause else Ico.Play, null, Modifier.size(20.dp), tint = OnAccent) }
         LinearProgressIndicator(
             progress = { if (playing && dur > 0) (AudioPlayer.positionMs / 1000f / dur).coerceIn(0f, 1f) else 0f },
             modifier = Modifier.weight(1f), color = Color.White, trackColor = Color(0x33FFFFFF),

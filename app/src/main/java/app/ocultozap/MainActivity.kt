@@ -90,11 +90,11 @@ fun Root(vm: AppVM) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                        Icon(Ico.Swap, null, Modifier.size(18.dp), tint = Color.White)
-                        Text("Interpretando ${vm.me?.displayName ?: ""}", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Icon(Ico.Swap, null, Modifier.size(18.dp), tint = OnAccent)
+                        Text("Interpretando ${vm.me?.displayName ?: ""}", color = OnAccent, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     Text(
-                        "Voltar ao Mestre", color = Color.White, fontWeight = FontWeight.Bold,
+                        "Voltar ao Mestre", color = OnAccent, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x33000000)).clickable { vm.backToMaster() }.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }

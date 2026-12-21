@@ -56,22 +56,25 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 
-val Bg = Color(0xFF0A0712)
-val Panel = Color(0xFF130E22)
-val Panel2 = Color(0xFF1E1736)
-val Line = Color(0xFF2F2650)
-val Muted = Color(0xFF9A93B5)
-val Accent = Color(0xFF8B5CF6)
-val AccentDeep = Color(0xFF5B21B6)
-val AccentSoft = Color(0xFFA78BFA)
-val Mine = Color(0xFF4C2FA8)
-val Theirs = Color(0xFF221C3A)
+// Paleta do Guia visual: grafite com lilás claro na ação principal
+val Bg = Color(0xFF11121B)          // fundo principal
+val Panel = Color(0xFF191B27)       // barra de navegação
+val Panel2 = Color(0xFF232533)      // campos e cartões
+val Line = Color(0xFF30334A)
+val Muted = Color(0xFFB1B3C7)       // texto secundário
+val Accent = Color(0xFFC0A5FF)      // ação principal
+val AccentDeep = Color(0xFF403258)  // seleção
+val AccentSoft = Color(0xFFD3C2FF)
+val Mine = Color(0xFF403258)
+val Theirs = Color(0xFF232533)
 val Danger = Color(0xFFEF4444)
-val Txt = Color(0xFFF1EDFB)
+val Txt = Color(0xFFF6F5FF)         // texto principal
+/** Texto/ícone sobre o lilás claro (precisa ser escuro para ter contraste). */
+val OnAccent = Color(0xFF11121B)
 
-/** Degradê de marca (roxo) usado em botões, balões e destaques. */
-val Brand = Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF5B21B6)))
-val BrandSoft = Brush.linearGradient(listOf(Color(0xFF6D3FE0), Color(0xFF3B1F8F)))
+/** Degradê de destaque (lilás claro) usado em botões e marcas de seleção. */
+val Brand = Brush.linearGradient(listOf(Color(0xFFC9B3FF), Color(0xFFB095F5)))
+val BrandSoft = Brush.linearGradient(listOf(Color(0xFF4A3A68), Color(0xFF403258)))
 
 /** Canto cortado em diagonal, assinatura visual do app. */
 fun cut(size: Dp = 12.dp) = CutCornerShape(topStart = size, bottomEnd = size)
@@ -80,7 +83,7 @@ fun cut(size: Dp = 12.dp) = CutCornerShape(topStart = size, bottomEnd = size)
 fun OzTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Accent, onPrimary = Color.White,
+            primary = Accent, onPrimary = OnAccent,
             background = Bg, onBackground = Txt,
             surface = Panel, onSurface = Txt,
             surfaceVariant = Panel2, onSurfaceVariant = Muted,
@@ -101,7 +104,7 @@ fun Avatar(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.size(size)) {
-        val ringMod = if (ring > 0) Modifier.border(2.dp, if (ring == 1) Accent else Color(0xFF4B4566), CircleShape) else Modifier
+        val ringMod = if (ring > 0) Modifier.border(2.dp, if (ring == 1) Accent else Color(0xFF4A4D63), CircleShape) else Modifier
         Box(
             Modifier.fillMaxSize().then(ringMod).padding(if (ring > 0) 3.dp else 0.dp).clip(CircleShape)
                 .background(hexColor(profile?.color ?: color)),
@@ -113,7 +116,7 @@ fun Avatar(
             } else {
                 Text(
                     (profile?.displayName ?: name ?: "?").trim().take(1).uppercase(),
-                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp,
+                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp, // cor do avatar é escura/saturada
                 )
             }
         }
@@ -158,7 +161,7 @@ fun OzButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, k
         onClick = onClick, enabled = enabled, modifier = modifier,
         shape = cut(10.dp),
         border = if (kind == 1) BorderStroke(1.dp, Line) else null,
-        colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = Color.White, disabledContainerColor = bg.copy(alpha = 0.4f), disabledContentColor = Color.White.copy(alpha = 0.6f)),
+        colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = if (kind == 0) OnAccent else if (kind == 1) Txt else Color.White, disabledContainerColor = bg.copy(alpha = 0.4f), disabledContentColor = Txt.copy(alpha = 0.6f)),
     ) {
         if (icon != null) {
             Icon(icon, null, Modifier.size(18.dp))
@@ -180,9 +183,37 @@ fun SectionLabel(text: String) {
 @Composable
 fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.width(5.dp).height(26.dp).background(Brand))
-        Text(text, fontSize = 24.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, letterSpacing = (-0.3).sp)
+        Box(Modifier.width(4.dp).height(26.dp).background(Brand))
+        Text(text, fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
     }
+}
+
+/** Campo de busca arredondado (guia: "Buscar conversas"). */
+@Composable
+fun SearchBox(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.text.BasicTextField(
+        value = value, onValueChange = onChange, singleLine = true,
+        textStyle = androidx.compose.ui.text.TextStyle(color = Txt, fontSize = 15.sp),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel2).border(1.dp, Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        decorationBox = { inner ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Ico.Search, null, Modifier.size(18.dp), tint = Muted)
+                Box(Modifier.weight(1f)) { if (value.isEmpty()) Text(hint, color = Muted, fontSize = 15.sp); inner() }
+            }
+        },
+    )
+}
+
+/** Filtro em forma de pílula (Todas / Não lidas / Grupos). */
+@Composable
+fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (selected) Accent else Muted,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (selected) AccentDeep else Panel2)
+            .border(1.dp, if (selected) Accent.copy(alpha = 0.5f) else Line, RoundedCornerShape(50))
+            .clickable { onClick() }.padding(horizontal = 14.dp, vertical = 7.dp),
+    )
 }
 
 /** Tela vazia com ícone grande, título e explicação. */
@@ -253,7 +284,7 @@ fun ColorChips(selected: String, colors: List<String>, onPick: (String) -> Unit)
         colors.forEach { c ->
             Box(
                 Modifier.size(30.dp).clip(CircleShape).background(hexColor(c))
-                    .border(2.dp, if (c.equals(selected, true)) Color.White else Color.Transparent, CircleShape)
+                    .border(2.dp, if (c.equals(selected, true)) Accent else Color.Transparent, CircleShape)
                     .clickable { onPick(c) },
             )
         }
@@ -268,7 +299,7 @@ fun NewChatDialog(vm: AppVM, onDismiss: () -> Unit) {
         val asNpc = vm.me?.isNpc == true
         val list = if (asNpc) vm.profiles.values.filter { it.id != vm.meId && !it.isNpc }.sortedBy { it.displayName.lowercase() }
                    else vm.contacts.mapNotNull { vm.profiles[it.contact] }
-        if (list.isEmpty()) Text(if (asNpc) "Nenhum jogador encontrado." else "Adicione contatos primeiro (aba Contatos).", color = Muted, modifier = Modifier.padding(top = 10.dp))
+        if (list.isEmpty()) Text(if (asNpc) "Nenhum jogador encontrado." else "Adicione contatos primeiro (ícone de contatos em Conversas).", color = Muted, modifier = Modifier.padding(top = 10.dp))
         list.forEach { p -> PersonRow(vm, p, onClick = { vm.openDm(p.id); onDismiss() }) }
         OzButton("Fechar", onDismiss, Modifier.padding(top = 12.dp).fillMaxWidth(), kind = 1)
     }

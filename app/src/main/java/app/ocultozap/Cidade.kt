@@ -29,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -41,49 +40,52 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/* Aba "Mesa": notícias, calendário e missões. Todos leem; só o Mestre (admin) cria e apaga. */
+/*
+ * Guia visual: "Cidade" (leitura, aberta pelos atalhos de Conversas) e "Central" (aba do Mestre, onde ele publica).
+ * As duas usam a mesma tela; muda só o poder de edição.
+ */
 
+const val SOURCE = "Jornal da Cidade"
+
+/** admin = true: Central (publicar e apagar). admin = false: Cidade (ler e montar o próprio calendário). */
 @Composable
-fun MesaTab(vm: AppVM) {
-    var sub by rememberSaveable { mutableIntStateOf(0) }
-    val admin = vm.me?.isAdmin == true
+fun CidadeScreen(vm: AppVM, admin: Boolean, title: String, start: Int = 0, onBack: (() -> Unit)? = null) {
+    var sub by rememberSaveable(title) { mutableIntStateOf(start) }
     Column(Modifier.fillMaxSize()) {
-        TabHeader("Mesa")
+        TabHeader(title, onBack)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(cut(10.dp)).background(Panel).border(1.dp, Line, cut(10.dp)).padding(3.dp),
         ) {
             listOf(Ico.Article to "Notícias", Ico.Calendar to "Calendário", Ico.Flag to "Missões").forEachIndexed { i, (ic, t) ->
                 Row(
                     Modifier.weight(1f).clip(cut(8.dp))
-                        .then(if (sub == i) Modifier.background(Brand) else Modifier)
-                        .clickable { sub = i }.padding(vertical = 9.dp),
+                        .then(if (sub == i) Modifier.background(AccentDeep) else Modifier)
+                        .clickable { sub = i }.padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                 ) {
-                    Icon(ic, null, Modifier.size(16.dp), tint = if (sub == i) Color.White else Muted)
-                    Text(t, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (sub == i) Color.White else Muted, maxLines = 1)
+                    Icon(ic, null, Modifier.size(16.dp), tint = if (sub == i) Accent else Muted)
+                    Text(t, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (sub == i) Accent else Muted, maxLines = 1)
                 }
             }
         }
         when (sub) {
-            0 -> NewsList(vm, admin)
-            1 -> EventsList(vm, admin)
+            0 -> NewsList(vm, admin) { sub = 1 }
+            1 -> if (admin) EventsAdmin(vm) else EventsPersonal(vm)
             else -> QuestsList(vm, admin)
         }
     }
 }
 
 @Composable
-private fun AdminBar(visible: Boolean, label: String, onClick: () -> Unit) {
-    if (visible) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
-            OzButton(label, onClick, icon = Ico.Add)
-        }
+private fun AdminBar(label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
+        OzButton(label, onClick, icon = Ico.Add)
     }
 }
 
 @Composable
-private fun MesaCard(dim: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+private fun Card(dim: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(cut(16.dp)).background(if (dim) Panel else Panel2).border(1.dp, Line, cut(16.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -95,22 +97,31 @@ private val listPad = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bott
 
 /* ----------------------------------------------------------------- notícias */
 @Composable
-private fun NewsList(vm: AppVM, admin: Boolean) {
+private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
     var add by remember { mutableStateOf(false) }
     var del by remember { mutableStateOf<NewsItem?>(null) }
+    val next = nextEvent(vm)
     Column(Modifier.fillMaxSize()) {
-        AdminBar(admin, "Nova notícia") { add = true }
+        if (admin) AdminBar("Criar notícia") { add = true }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = listPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (vm.news.isEmpty()) item { EmptyState(Ico.Article, "Sem notícias", "O Mestre publica aqui os avisos e as novidades do mundo.") }
+            if (vm.news.isEmpty()) item { EmptyState(Ico.Article, "Sem notícias", "O Mestre publica aqui os avisos e as novidades da cidade.") }
             items(vm.news, key = { it.id }) { n ->
-                MesaCard {
+                Card {
+                    val ts = parseTs(n.createdAt)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(n.title, Modifier.weight(1f), fontWeight = FontWeight.Black, fontSize = 17.sp)
+                        Text("$SOURCE · ${fmtDay(ts)}, ${fmtTime(ts)}", Modifier.weight(1f), color = Accent, fontSize = 12.sp)
                         if (admin) IconBtn(Ico.Delete) { del = n }
                     }
-                    val ts = parseTs(n.createdAt)
-                    Text("${fmtDay(ts)} · ${fmtTime(ts)}", color = AccentSoft, fontSize = 12.sp)
-                    if (n.body.isNotBlank()) Text(n.body, fontSize = 15.sp)
+                    Text(n.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    if (n.body.isNotBlank()) Text(n.body, fontSize = 14.sp, color = Muted)
+                }
+            }
+            if (next != null) item {
+                Card(dim = true) {
+                    Text("PRÓXIMOS EVENTOS", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(next.title, fontWeight = FontWeight.Bold)
+                    Text("${fmtDay(parseTs(next.startsAt))} às ${fmtTime(parseTs(next.startsAt))}", color = Muted, fontSize = 13.sp)
+                    OzButton("Ver no calendário", onCalendar, kind = 1, icon = Ico.Calendar)
                 }
             }
         }
@@ -119,7 +130,7 @@ private fun NewsList(vm: AppVM, admin: Boolean) {
         var title by remember { mutableStateOf("") }
         var body by remember { mutableStateOf("") }
         OzModal({ add = false }) {
-            Text("Nova notícia", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Criar notícia", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OzField(title, { title = it }, "Título", maxLen = 120)
                 OzField(body, { body = it }, "Texto", singleLine = false, maxLen = 2000)
@@ -138,8 +149,14 @@ private fun NewsList(vm: AppVM, admin: Boolean) {
 /* --------------------------------------------------------------- calendário */
 private const val GRACE = 3 * 3600_000L
 
+private fun nextEvent(vm: AppVM): EventItem? {
+    val now = System.currentTimeMillis()
+    return vm.events.filter { parseTs(it.startsAt) >= now - GRACE }.minByOrNull { parseTs(it.startsAt) }
+}
+
+/** Central: lista tudo o que foi publicado, com formulário de criação. */
 @Composable
-private fun EventsList(vm: AppVM, admin: Boolean) {
+private fun EventsAdmin(vm: AppVM) {
     var add by remember { mutableStateOf(false) }
     var del by remember { mutableStateOf<EventItem?>(null) }
     val now = System.currentTimeMillis()
@@ -147,13 +164,13 @@ private fun EventsList(vm: AppVM, admin: Boolean) {
     val upcoming = sorted.filter { parseTs(it.startsAt) >= now - GRACE }
     val past = sorted.filter { parseTs(it.startsAt) < now - GRACE }.reversed()
     Column(Modifier.fillMaxSize()) {
-        AdminBar(admin, "Novo evento") { add = true }
+        AdminBar("Criar evento") { add = true }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = listPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (sorted.isEmpty()) item { EmptyState(Ico.Calendar, "Calendário vazio", "As sessões e os eventos marcados pelo Mestre aparecem aqui.") }
+            if (sorted.isEmpty()) item { EmptyState(Ico.Calendar, "Calendário vazio", "Os eventos que você publicar ficam disponíveis para cada pessoa adicionar ao próprio calendário.") }
             if (upcoming.isNotEmpty()) item { SectionLabel("Próximos") }
-            items(upcoming, key = { "u" + it.id }) { e -> EventCard(e, admin, false) { del = e } }
+            items(upcoming, key = { "u" + it.id }) { e -> EventCard(e, false) { IconBtn(Ico.Delete) { del = e } } }
             if (past.isNotEmpty()) item { SectionLabel("Passados") }
-            items(past, key = { "p" + it.id }) { e -> EventCard(e, admin, true) { del = e } }
+            items(past, key = { "p" + it.id }) { e -> EventCard(e, true) { IconBtn(Ico.Delete) { del = e } } }
         }
     }
     if (add) {
@@ -162,16 +179,18 @@ private fun EventsList(vm: AppVM, admin: Boolean) {
         var date by remember { mutableStateOf("") }
         var time by remember { mutableStateOf("20:00") }
         OzModal({ add = false }) {
-            Text("Novo evento", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Criar evento", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OzField(title, { title = it }, "Título (ex.: Sessão 12)", maxLen = 120)
-                OzField(date, { date = it }, "Data (dd/mm/aaaa)", keyboard = KeyboardType.Number, maxLen = 10)
-                OzField(time, { time = it }, "Hora (hh:mm)", keyboard = KeyboardType.Number, maxLen = 5)
-                OzField(desc, { desc = it }, "Detalhes (opcional)", singleLine = false, maxLen = 1000)
+                OzField(title, { title = it }, "Título", maxLen = 120)
+                OzField(desc, { desc = it }, "Descrição", singleLine = false, maxLen = 1000)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { OzField(date, { date = it }, "Data (dd/mm/aaaa)", keyboard = KeyboardType.Number, maxLen = 10) }
+                    Box(Modifier.width(110.dp)) { OzField(time, { time = it }, "Horário", keyboard = KeyboardType.Number, maxLen = 5) }
+                }
             }
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 OzButton("Cancelar", { add = false }, kind = 1)
-                OzButton("Criar", {
+                OzButton("Publicar evento", {
                     val iso = parseWhen(date, time)
                     if (title.isBlank()) vm.say("Dê um título ao evento.")
                     else if (iso == null) vm.say("Data ou hora inválida. Use 25/12/2026 e 20:30.")
@@ -183,6 +202,27 @@ private fun EventsList(vm: AppVM, admin: Boolean) {
     del?.let { e -> Confirm("Apagar o evento \"${e.title}\"?", "Apagar", { vm.deleteEvent(e.id) }, { del = null }) }
 }
 
+/** Cidade: calendário pessoal. Cada pessoa escolhe quais eventos acompanhar; isso não altera a agenda dos outros. */
+@Composable
+private fun EventsPersonal(vm: AppVM) {
+    val now = System.currentTimeMillis()
+    val all = vm.events.sortedBy { parseTs(it.startsAt) }
+    val mine = all.filter { it.id in vm.follows }
+    val available = all.filter { it.id !in vm.follows && parseTs(it.startsAt) >= now - GRACE }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = listPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { SectionLabel("Meu calendário") }
+        if (mine.isEmpty()) item { Text("Você ainda não adicionou eventos.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
+        items(mine, key = { "m" + it.id }) { e ->
+            EventCard(e, parseTs(e.startsAt) < now - GRACE) { OzButton("Remover do meu calendário", { vm.unfollowEvent(e.id) }, kind = 1) }
+        }
+        item { SectionLabel("Eventos disponíveis") }
+        if (available.isEmpty()) item { Text(if (all.isEmpty()) "Nenhum evento publicado ainda." else "Você já adicionou todos os eventos.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
+        items(available, key = { "a" + it.id }) { e ->
+            EventCard(e, false) { OzButton("Adicionar ao meu calendário", { vm.followEvent(e.id) }, icon = Ico.Add) }
+        }
+    }
+}
+
 private fun parseWhen(date: String, time: String): String? = try {
     val d = LocalDate.parse(date.trim(), DateTimeFormatter.ofPattern("dd/MM/uuuu"))
     val t = LocalTime.parse(time.trim().padStart(5, '0'))
@@ -192,32 +232,32 @@ private fun parseWhen(date: String, time: String): String? = try {
 }
 
 @Composable
-private fun EventCard(e: EventItem, admin: Boolean, dim: Boolean, onDelete: () -> Unit) {
+private fun EventCard(e: EventItem, dim: Boolean, action: @Composable () -> Unit) {
     val ts = parseTs(e.startsAt)
     val z = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault())
     val month = z.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale("pt", "BR")).uppercase().trimEnd('.')
-    MesaCard(dim) {
+    Card(dim) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(
                 Modifier.width(58.dp).clip(cut(10.dp)).then(if (dim) Modifier.background(Line) else Modifier.background(Brand)).padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(month, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = 1.sp)
-                Text("${z.dayOfMonth}", fontSize = 24.sp, fontWeight = FontWeight.Black, color = Color.White)
+                Text(month, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (dim) Muted else OnAccent, letterSpacing = 1.sp)
+                Text("${z.dayOfMonth}", fontSize = 24.sp, fontWeight = FontWeight.Black, color = if (dim) Muted else OnAccent)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(e.title, fontWeight = FontWeight.Black, fontSize = 16.sp, color = if (dim) Muted else Txt)
-                Text("${fmtDay(ts)} às ${fmtTime(ts)}", color = AccentSoft, fontSize = 12.sp)
+                Text(e.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = if (dim) Muted else Txt)
+                Text("${fmtDay(ts)} · ${fmtTime(ts)}", color = Accent, fontSize = 12.sp)
             }
-            if (admin) IconBtn(Ico.Delete, onDelete)
         }
-        if (e.description.isNotBlank()) Text(e.description, fontSize = 14.sp, color = if (dim) Muted else Txt)
+        if (e.description.isNotBlank()) Text(e.description, fontSize = 14.sp, color = Muted)
+        Box(Modifier.padding(top = 2.dp)) { action() }
     }
 }
 
 /* ------------------------------------------------------------------ missões */
 private fun statusLabel(s: String) = when (s) { "concluida" -> "Concluída"; "falhou" -> "Falhou"; else -> "Ativa" }
-private fun statusColor(s: String) = when (s) { "concluida" -> Color(0xFF22C55E); "falhou" -> Danger; else -> AccentSoft }
+private fun statusColor(s: String) = when (s) { "concluida" -> Color(0xFF22C55E); "falhou" -> Danger; else -> Accent }
 
 @Composable
 private fun QuestsList(vm: AppVM, admin: Boolean) {
@@ -225,21 +265,21 @@ private fun QuestsList(vm: AppVM, admin: Boolean) {
     var del by remember { mutableStateOf<Quest?>(null) }
     val ordered = vm.quests.sortedBy { if (it.status == "ativa") 0 else 1 }
     Column(Modifier.fillMaxSize()) {
-        AdminBar(admin, "Nova missão") { add = true }
+        if (admin) AdminBar("Nova missão") { add = true }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = listPad, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (ordered.isEmpty()) item { EmptyState(Ico.Flag, "Sem missões", "As missões que o Mestre passar para a mesa aparecem aqui, com a recompensa.") }
             items(ordered, key = { it.id }) { q ->
-                MesaCard(dim = q.status != "ativa") {
+                Card(dim = q.status != "ativa") {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Ico.Flag, null, Modifier.size(20.dp), tint = statusColor(q.status))
-                        Text(q.title, Modifier.weight(1f), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        Text(q.title, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Text(
                             statusLabel(q.status), color = statusColor(q.status), fontSize = 11.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clip(cut(6.dp)).border(1.dp, statusColor(q.status), cut(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
-                    if (q.description.isNotBlank()) Text(q.description, fontSize = 14.sp)
-                    if (q.reward.isNotBlank()) IconText(Ico.Star, "Recompensa: ${q.reward}", AccentSoft, 13.sp)
+                    if (q.description.isNotBlank()) Text(q.description, fontSize = 14.sp, color = Muted)
+                    if (q.reward.isNotBlank()) IconText(Ico.Star, "Recompensa: ${q.reward}", Accent, 13.sp)
                     if (admin) {
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (q.status == "ativa") {

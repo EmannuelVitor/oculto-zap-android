@@ -78,12 +78,12 @@ fun AuthScreen(vm: AppVM) {
     val scope = rememberCoroutineScope()
 
     Box(Modifier.fillMaxSize().background(Bg)) {
-        // fundo: faixas roxas diagonais, no clima do ícone do app
+        // fundo: faixas diagonais em grafite e lilás
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width; val h = size.height
-            drawPath(Path().apply { moveTo(0f, 0f); lineTo(w * 0.78f, 0f); lineTo(w * 0.34f, h * 0.46f); lineTo(0f, h * 0.38f); close() }, Brush.linearGradient(listOf(Color(0xFF2A1166), Color(0xFF0A0712))))
-            drawPath(Path().apply { moveTo(w, h * 0.30f); lineTo(w, h); lineTo(w * 0.18f, h); close() }, Brush.linearGradient(listOf(Color(0xFF0A0712), Color(0xFF3B1580))))
-            drawPath(Path().apply { moveTo(w * 0.78f, 0f); lineTo(w, 0f); lineTo(w, h * 0.12f); lineTo(w * 0.62f, h * 0.30f); close() }, Color(0x337C3AED))
+            drawPath(Path().apply { moveTo(0f, 0f); lineTo(w * 0.78f, 0f); lineTo(w * 0.34f, h * 0.46f); lineTo(0f, h * 0.38f); close() }, Brush.linearGradient(listOf(Color(0xFF332B4D), Color(0xFF11121B))))
+            drawPath(Path().apply { moveTo(w, h * 0.30f); lineTo(w, h); lineTo(w * 0.18f, h); close() }, Brush.linearGradient(listOf(Color(0xFF11121B), Color(0xFF2E2547))))
+            drawPath(Path().apply { moveTo(w * 0.78f, 0f); lineTo(w, 0f); lineTo(w, h * 0.12f); lineTo(w * 0.62f, h * 0.30f); close() }, Color(0x33C0A5FF))
         }
     }
     Box(Modifier.fillMaxSize().systemBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
@@ -94,7 +94,7 @@ fun AuthScreen(vm: AppVM) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.width(6.dp).height(34.dp).background(Brand))
-                Text("Oculto-zap", fontSize = 32.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, letterSpacing = (-0.5).sp)
+                Text("Oculto-zap", fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
             }
             Text("Mensagens só para a mesa.", color = AccentSoft, fontWeight = FontWeight.Medium)
             if (!Supa.configured) {
@@ -107,7 +107,7 @@ fun AuthScreen(vm: AppVM) {
                         Modifier.weight(1f).clip(cut(8.dp)).then(if (signup == v) Modifier.background(Brand) else Modifier.background(Bg))
                             .clickable { signup = v; err = "" }.padding(10.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(t, fontWeight = FontWeight.Bold, color = if (signup == v) androidx.compose.ui.graphics.Color.White else Muted) }
+                    ) { Text(t, fontWeight = FontWeight.Bold, color = if (signup == v) OnAccent else Muted) }
                 }
             }
             OzField(phone, { phone = it }, "Número de celular", keyboard = KeyboardType.Phone, maxLen = 20)
@@ -136,26 +136,37 @@ fun AuthScreen(vm: AppVM) {
 /* ------------------------------------------------------------------- home */
 @Composable
 fun HomeScreen(vm: AppVM) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableStateOf("chats") }
+    var overlay by rememberSaveable { mutableStateOf("") } // "", "contacts", "news", "calendar"
     val unread = vm.totalUnread()
+    val central = vm.canPublish
+    val cur = if (tab == "central" && !central) "chats" else tab
+    val items = buildList {
+        add(Triple("chats", Ico.Chat, "Conversas"))
+        add(Triple("stories", Ico.Stories, "Stories"))
+        if (central) add(Triple("central", Ico.Article, "Central"))
+        add(Triple("profile", Ico.Settings, "Perfil"))
+    }
+    androidx.activity.compose.BackHandler(enabled = overlay.isNotEmpty()) { overlay = "" }
     Scaffold(
         containerColor = Bg,
         bottomBar = {
             Column {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Accent, Color.Transparent))))
-            NavigationBar(containerColor = Panel) {
-                listOf(Ico.Chat to "Conversas", Ico.Stories to "Stories", Ico.Article to "Mesa", Ico.Group to "Contatos", Ico.Settings to "Perfil").forEachIndexed { i, (ic, label) ->
-                    NavigationBarItem(
-                        selected = tab == i, onClick = { tab = i },
-                        icon = {
-                            if (i == 0 && unread > 0) BadgedBox(badge = { Badge { Text("$unread") } }) { Icon(ic, null) }
-                            else Icon(ic, null)
-                        },
-                        label = { Text(label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Color.White, unselectedIconColor = Muted, selectedTextColor = AccentSoft, unselectedTextColor = Muted, indicatorColor = AccentDeep),
-                    )
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+                NavigationBar(containerColor = Panel) {
+                    items.forEach { (key, ic, label) ->
+                        NavigationBarItem(
+                            selected = cur == key && overlay.isEmpty(),
+                            onClick = { overlay = ""; tab = key },
+                            icon = {
+                                if (key == "chats" && unread > 0) BadgedBox(badge = { Badge { Text("$unread") } }) { Icon(ic, null) }
+                                else Icon(ic, null)
+                            },
+                            label = { Text(label, fontSize = 11.sp) },
+                            colors = NavigationBarItemDefaults.colors(selectedIconColor = Accent, unselectedIconColor = Muted, selectedTextColor = Accent, unselectedTextColor = Muted, indicatorColor = AccentDeep),
+                        )
+                    }
                 }
-            }
             }
         },
     ) { pad ->
@@ -163,35 +174,37 @@ fun HomeScreen(vm: AppVM) {
             vm.update?.let { u ->
                 val ctx = LocalContext.current
                 Row(
-                    Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF5B21B6), Color(0xFF8B5CF6)))).padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().background(AccentDeep).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Nova versão ${u.versionName} disponível", fontWeight = FontWeight.Black, fontSize = 14.sp, color = Color.White)
-                        if (u.notes.isNotBlank()) Text(u.notes, fontSize = 12.sp, color = Color(0xFFE9E1FF), maxLines = 2)
+                        Text("Nova versão ${u.versionName} disponível", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Txt)
+                        if (u.notes.isNotBlank()) Text(u.notes, fontSize = 12.sp, color = Muted, maxLines = 2)
                     }
                     OzButton("Baixar", {
                         try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(u.url))) }
                         catch (e: Exception) { vm.say("Não consegui abrir o link de download.") }
-                    }, kind = 1)
+                    })
                 }
             }
             vm.pushWarn?.let { w ->
                 Row(
-                    Modifier.fillMaxWidth().background(Color(0xFF3B1580)).clickable { vm.checkPush() }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().background(AccentDeep).clickable { vm.checkPush() }.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(Ico.Info, null, Modifier.size(18.dp), tint = Color.White)
-                    Text("Sem avisos de mensagem: $w. Toque para tentar de novo.", fontSize = 12.sp, color = Color.White, modifier = Modifier.weight(1f))
+                    Icon(Ico.Info, null, Modifier.size(18.dp), tint = Accent)
+                    Text("Sem avisos de mensagem: $w. Toque para tentar de novo.", fontSize = 12.sp, color = Txt, modifier = Modifier.weight(1f))
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
-                    0 -> ChatsTab(vm)
-                    1 -> StoriesTab(vm)
-                    2 -> MesaTab(vm)
-                    3 -> ContactsTab(vm)
-                    else -> ProfileTab(vm)
+                when {
+                    overlay == "contacts" -> ContactsTab(vm) { overlay = "" }
+                    overlay == "news" -> CidadeScreen(vm, false, "Cidade", 0) { overlay = "" }
+                    overlay == "calendar" -> CidadeScreen(vm, false, "Cidade", 1) { overlay = "" }
+                    cur == "chats" -> ChatsTab(vm, onContacts = { overlay = "contacts" }, onCity = { overlay = if (it == 0) "news" else "calendar" })
+                    cur == "stories" -> StoriesTab(vm)
+                    cur == "central" -> CidadeScreen(vm, true, "Central")
+                    else -> ProfileTab(vm) { tab = "central" }
                 }
             }
         }
@@ -199,8 +212,13 @@ fun HomeScreen(vm: AppVM) {
 }
 
 @Composable
-fun TabHeader(title: String, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
+fun TabHeader(title: String, onBack: (() -> Unit)? = null, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            Box(Modifier.padding(end = 8.dp).size(40.dp).clip(CircleShape).clickable { onBack() }, contentAlignment = Alignment.Center) {
+                Icon(Ico.Back, null, Modifier.size(24.dp), tint = Txt)
+            }
+        }
         ScreenTitle(title, Modifier.weight(1f))
         actions()
     }
@@ -208,23 +226,50 @@ fun TabHeader(title: String, actions: @Composable androidx.compose.foundation.la
 
 @Composable
 fun IconBtn(icon: ImageVector, onClick: () -> Unit) {
-    Box(Modifier.padding(start = 8.dp).size(38.dp).clip(cut(10.dp)).background(Panel2).border(1.dp, Line, cut(10.dp)).clickable { onClick() }, contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(20.dp), tint = AccentSoft)
+    Box(Modifier.padding(start = 8.dp).size(40.dp).clip(RoundedCornerShape(12.dp)).background(Panel2).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable { onClick() }, contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(20.dp), tint = Accent)
     }
 }
 
+@Composable
+private fun ShortcutPill(icon: ImageVector, text: String, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.clip(RoundedCornerShape(12.dp)).background(Panel2).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable { onClick() }.padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(icon, null, Modifier.size(18.dp), tint = Accent)
+        Text(text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    }
+}
 
 @Composable
-fun ChatsTab(vm: AppVM) {
+fun ChatsTab(vm: AppVM, onContacts: () -> Unit, onCity: (Int) -> Unit) {
+    var newMenu by remember { mutableStateOf(false) }
     var newChat by remember { mutableStateOf(false) }
     var newGroup by remember { mutableStateOf(false) }
-    val list = vm.convs.values.sortedByDescending { parseTs(vm.lastMsg(it.id)?.createdAt ?: it.createdAt) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableIntStateOf(0) } // 0 todas, 1 não lidas, 2 grupos
+    val all = vm.convs.values.sortedByDescending { parseTs(vm.lastMsg(it.id)?.createdAt ?: it.createdAt) }
+    val q = query.trim()
+    val list = all.filter { c ->
+        (filter == 0 || (filter == 1 && vm.unread(c.id) > 0) || (filter == 2 && c.type == "group")) &&
+            (q.isEmpty() || vm.convTitle(c).contains(q, ignoreCase = true) || vm.preview(vm.lastMsg(c.id), c).contains(q, ignoreCase = true))
+    }
     Column(Modifier.fillMaxSize()) {
-        TabHeader("Conversas") { IconBtn(Ico.Mail) { newChat = true }; IconBtn(Ico.Group) { newGroup = true } }
-        if (list.isEmpty()) {
-            EmptyState(Ico.Chat, "Nenhuma conversa ainda", "Toque no envelope para falar com um contato ou no ícone de pessoas para criar um grupo.")
+        TabHeader("Conversas") { IconBtn(Ico.Group) { onContacts() }; IconBtn(Ico.Add) { newMenu = true } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ShortcutPill(Ico.Article, "Notícias", Modifier.weight(1f)) { onCity(0) }
+            ShortcutPill(Ico.Calendar, "Calendário", Modifier.weight(1f)) { onCity(1) }
+        }
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { SearchBox(query, { query = it }, "Buscar conversas") }
+        Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip("Todas", filter == 0) { filter = 0 }
+            FilterChip("Não lidas", filter == 1) { filter = 1 }
+            FilterChip("Grupos", filter == 2) { filter = 2 }
         }
         LazyColumn(Modifier.fillMaxSize()) {
+            if (all.isEmpty()) item { EmptyState(Ico.Chat, "Nenhuma conversa ainda", "Toque em + para falar com um contato ou criar um grupo.") }
+            else if (list.isEmpty()) item { EmptyState(Ico.Search, "Nada encontrado", "Nenhuma conversa combina com a busca ou o filtro.") }
             items(list, key = { it.id }) { c ->
                 val last = vm.lastMsg(c.id)
                 val u = vm.unread(c.id)
@@ -236,17 +281,27 @@ fun ChatsTab(vm: AppVM) {
                     if (c.type == "group") Avatar(null, 48.dp, name = c.name, color = c.color) else Avatar(other, 48.dp, online = vm.isOnline(other))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (c.type == "group") Icon(Ico.Group, null, Modifier.size(20.dp).padding(end = 4.dp), tint = AccentSoft)
-                            Text(vm.convTitle(c), fontWeight = if (u > 0) FontWeight.Black else FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
+                            if (c.type == "group") Icon(Ico.Group, null, Modifier.size(20.dp).padding(end = 4.dp), tint = Accent)
+                            Text(vm.convTitle(c), fontWeight = if (u > 0) FontWeight.Bold else FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
                         }
-                        Text(vm.preview(last, c), color = if (u > 0) Txt else Muted, fontWeight = if (u > 0) FontWeight.Medium else FontWeight.Normal, fontSize = 13.sp, maxLines = 1)
+                        Text(vm.preview(last, c), color = if (u > 0) Txt else Muted, fontWeight = if (u > 0) FontWeight.Medium else FontWeight.Normal, fontSize = 14.sp, maxLines = 1)
                     }
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (last != null) fmtShort(parseTs(last.createdAt)) else "", color = if (u > 0) AccentSoft else Muted, fontSize = 11.sp)
-                        if (u > 0) Box(Modifier.clip(cut(7.dp)).background(Brand).padding(horizontal = 8.dp, vertical = 2.dp)) { Text("$u", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        Text(if (last != null) fmtShort(parseTs(last.createdAt)) else "", color = if (u > 0) Accent else Muted, fontSize = 12.sp)
+                        if (u > 0) Box(Modifier.clip(RoundedCornerShape(50)).background(Accent).padding(horizontal = 8.dp, vertical = 2.dp)) { Text("$u", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OnAccent) }
                     }
                 }
                 Box(Modifier.padding(start = 76.dp).fillMaxWidth().height(1.dp).background(Line.copy(alpha = 0.5f)))
+            }
+        }
+    }
+    if (newMenu) {
+        OzModal({ newMenu = false }) {
+            Text("Começar uma conversa", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OzButton("Conversar com um contato", { newMenu = false; newChat = true }, Modifier.fillMaxWidth(), icon = Ico.Mail)
+                OzButton("Criar um grupo", { newMenu = false; newGroup = true }, Modifier.fillMaxWidth(), kind = 1, icon = Ico.Group)
+                OzButton("Cancelar", { newMenu = false }, Modifier.fillMaxWidth(), kind = 1)
             }
         }
     }
@@ -256,7 +311,7 @@ fun ChatsTab(vm: AppVM) {
 
 /* --------------------------------------------------------------- contatos */
 @Composable
-fun ContactsTab(vm: AppVM) {
+fun ContactsTab(vm: AppVM, onBack: () -> Unit) {
     var num by remember { mutableStateOf("") }
     var nickFor by remember { mutableStateOf<String?>(null) }
     var removeFor by remember { mutableStateOf<String?>(null) }
@@ -264,7 +319,7 @@ fun ContactsTab(vm: AppVM) {
     val mine = vm.contacts.mapNotNull { vm.profiles[it.contact] }.sortedBy { vm.dname(it.id).lowercase() }
     val others = vm.profiles.values.filter { it.id != vm.meId && !vm.isContact(it.id) && (!it.isNpc || vm.me?.isAdmin == true) }.sortedBy { it.displayName.lowercase() }
     Column(Modifier.fillMaxSize()) {
-        TabHeader("Contatos")
+        TabHeader("Contatos", onBack)
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { OzField(num, { num = it }, "Número do contato", keyboard = KeyboardType.Phone, maxLen = 20) }
             OzButton("Adicionar", { vm.addContactByPhone(num); num = "" })
@@ -314,13 +369,14 @@ fun ContactsTab(vm: AppVM) {
 
 /* ----------------------------------------------------------------- perfil */
 @Composable
-fun ProfileTab(vm: AppVM) {
+fun ProfileTab(vm: AppVM, onCentral: () -> Unit) {
     val me = vm.me ?: return
     val ctx = LocalContext.current
     var name by remember(me.id) { mutableStateOf(me.displayName) }
     var bio by remember(me.id) { mutableStateOf(me.bio) }
     var color by remember(me.id) { mutableStateOf(me.color) }
     var admin by remember { mutableStateOf(false) }
+    var newNpc by remember { mutableStateOf(false) }
     var out by remember { mutableStateOf(false) }
     var cropUri by remember { mutableStateOf<Uri?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -328,7 +384,7 @@ fun ProfileTab(vm: AppVM) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         TabHeader("Perfil")
-        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF2A1659), Color.Transparent))).padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF3A2E57), Color.Transparent))).padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Avatar(me, 104.dp, ring = 1, modifier = Modifier.clickable { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
             Text("Toque na foto para trocar", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             IconText(Ico.Phone, fmtPhone(me.username), Muted, 14.sp, Modifier.padding(top = 4.dp))
@@ -339,13 +395,59 @@ fun ProfileTab(vm: AppVM) {
             Text("Cor", color = Muted, fontSize = 12.sp)
             ColorChips(color, PALETTE) { color = it }
             OzButton("Salvar perfil", { vm.saveProfile(name, bio, color) }, Modifier.fillMaxWidth())
-            if (me.isAdmin) OzButton("Painel do mestre", { admin = true }, Modifier.fillMaxWidth(), icon = Ico.Build)
+            if (me.isAdmin || vm.npcMode) {
+                SectionLabel("Meus perfis")
+                Text("Toque para trocar de perfil. Cada perfil tem seus próprios contatos e conversas.", color = Muted, fontSize = 13.sp)
+                val npcs = vm.profiles.values.filter { it.isNpc }.sortedBy { it.displayName.lowercase() }
+                // Mestre
+                ProfileRow(
+                    name = if (vm.npcMode) "Mestre" else me.displayName, sub = "Conta do Mestre", profile = if (vm.npcMode) null else me,
+                    active = !vm.npcMode, onClick = { if (vm.npcMode) vm.backToMaster() },
+                )
+                if (vm.npcMode) ProfileRow(name = me.displayName, sub = "NPC", profile = me, active = true, onClick = {})
+                else npcs.forEach { n -> ProfileRow(name = n.displayName, sub = "NPC", profile = n, active = false, onClick = { vm.switchToNpc(n.id) }) }
+                if (!vm.npcMode) OzButton("Criar perfil", { newNpc = true }, Modifier.fillMaxWidth(), kind = 1, icon = Ico.Add)
+                OzButton("Gerenciar publicações", onCentral, Modifier.fillMaxWidth(), kind = 1, icon = Ico.Article)
+            }
+            if (me.isAdmin) OzButton("Painel do mestre", { admin = true }, Modifier.fillMaxWidth(), kind = 1, icon = Ico.Build)
             OzButton("Sair", { out = true }, Modifier.fillMaxWidth(), kind = 1)
         }
     }
     if (admin) AdminDialog(vm) { admin = false }
+    if (newNpc) {
+        var nn by remember { mutableStateOf("") }
+        OzModal({ newNpc = false }) {
+            Text("Criar perfil", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Um NPC é uma conta só sua: você assume o perfil dele para falar com os jogadores.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            Box(Modifier.padding(vertical = 10.dp)) { OzField(nn, { nn = it }, "Nome de exibição", maxLen = 30) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                OzButton("Cancelar", { newNpc = false }, kind = 1)
+                OzButton("Criar perfil", { if (nn.isBlank()) vm.say("Dê um nome ao perfil.") else { vm.adminCreateNpc(nn.trim()); newNpc = false } })
+            }
+        }
+    }
     cropUri?.let { u -> CropDialog(u, { cropUri = null }) { bytes -> vm.setAvatar(bytes); cropUri = null } }
     if (out) Confirm("Sair da conta?", "Sair", { vm.logout() }, { out = false })
+}
+
+@Composable
+private fun ProfileRow(name: String, sub: String, profile: Profile?, active: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (active) AccentDeep else Panel2)
+            .border(1.dp, if (active) Accent.copy(alpha = 0.5f) else Line, RoundedCornerShape(14.dp))
+            .clickable { onClick() }.padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Avatar(profile, 40.dp, name = name)
+        Column(Modifier.weight(1f)) {
+            Text(name, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(sub, color = Muted, fontSize = 12.sp)
+        }
+        if (active) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(Ico.Check, null, Modifier.size(16.dp), tint = Accent)
+            Text("Em uso", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+    }
 }
 
 /* -------------------------------------------------------- painel do mestre */

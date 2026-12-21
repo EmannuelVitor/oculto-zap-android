@@ -106,6 +106,9 @@ data class EventItem(
 )
 
 @Serializable
+data class FollowRow(@SerialName("event_id") val eventId: String)
+
+@Serializable
 data class Quest(
     val id: String,
     val title: String,

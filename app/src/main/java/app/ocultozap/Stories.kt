@@ -76,7 +76,7 @@ fun StoriesTab(vm: AppVM) {
             item {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(cut(16.dp))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF2A1659), Panel2))).border(1.dp, Line, cut(16.dp))
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF3A2E57), Panel2))).border(1.dp, Line, cut(16.dp))
                         .clickable { if (mine.isNotEmpty()) viewer = me.id else create = true }.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
@@ -223,7 +223,7 @@ fun StoryCreate(vm: AppVM, onClose: () -> Unit) {
                 Box(
                     Modifier.weight(1f).clip(cut(8.dp)).then(if (photo == v) Modifier.background(Brand) else Modifier.background(Bg)).clickable { photo = v }.padding(9.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text(t, fontWeight = FontWeight.Bold, color = if (photo == v) Color.White else Muted) }
+                ) { Text(t, fontWeight = FontWeight.Bold, color = if (photo == v) OnAccent else Muted) }
             }
         }
         if (!photo) {

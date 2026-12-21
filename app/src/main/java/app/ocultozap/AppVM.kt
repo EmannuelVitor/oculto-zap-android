@@ -179,7 +179,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         rtJob?.cancel(); beatJob?.cancel()
         val ch = channel; channel = null
         if (ch != null) viewModelScope.launch { try { sb.realtime.removeChannel(ch) } catch (_: Exception) {} }
-        profiles.clear(); contacts.clear(); convs.clear(); members.clear(); msgs.clear(); stories.clear(); views.clear(); news.clear(); events.clear(); quests.clear()
+        profiles.clear(); contacts.clear(); convs.clear(); members.clear(); msgs.clear(); stories.clear(); views.clear(); news.clear(); events.clear(); quests.clear(); follows.clear()
         me = null; activeChat = null; pushWarn = null
     }
 
@@ -260,12 +260,19 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val news = mutableStateListOf<NewsItem>()
     val events = mutableStateListOf<EventItem>()
     val quests = mutableStateListOf<Quest>()
+    /** ids dos eventos que esta pessoa adicionou ao próprio calendário */
+    val follows = mutableStateListOf<String>()
+
+    /** Quem vê a Central: o Mestre, também quando está vestindo um NPC. */
+    val canPublish: Boolean get() = me?.isAdmin == true || npcMode
 
     private suspend fun loadMesa() {
         try {
             val n = sb.from("news").select { order("created_at", Order.DESCENDING); limit(50) }.decodeList<NewsItem>()
             val e = sb.from("events").select { order("starts_at", Order.ASCENDING) }.decodeList<EventItem>()
             val q = sb.from("quests").select { order("created_at", Order.DESCENDING) }.decodeList<Quest>()
+            val f = try { sb.from("event_follows").select().decodeList<FollowRow>().map { it.eventId } } catch (ce: CancellationException) { throw ce } catch (_: Exception) { null }
+            if (f != null) { follows.clear(); follows.addAll(f) }
             news.clear(); news.addAll(n)
             events.clear(); events.addAll(e)
             quests.clear(); quests.addAll(q)
@@ -285,6 +292,15 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     fun addEvent(title: String, description: String, startsAtIso: String) = go {
         sb.from("events").insert(buildJsonObject { put("title", title.trim()); put("description", description.trim()); put("starts_at", startsAtIso) })
         loadMesa(); say("Evento criado.")
+    }
+    fun followEvent(id: String) = go {
+        sb.from("event_follows").insert(buildJsonObject { put("event_id", id) })
+        if (id !in follows) follows.add(id)
+        say("Salvo no seu calendário.")
+    }
+    fun unfollowEvent(id: String) = go {
+        sb.from("event_follows").delete { filter { eq("event_id", id) } }
+        follows.remove(id)
     }
     fun deleteEvent(id: String) = go { sb.from("events").delete { filter { eq("id", id) } }; loadMesa() }
 
