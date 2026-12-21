@@ -20,8 +20,9 @@ android {
         applicationId = "app.ocultozap"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // O número do build do GitHub vira o versionCode: cada APK novo é maior que o anterior (usado pelo canal de atualização)
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = "0.7"
         buildConfigField("String", "SUPABASE_URL", "\"${oz.getProperty("SUPABASE_URL", "").trim()}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${oz.getProperty("SUPABASE_ANON_KEY", "").trim()}\"")
     }

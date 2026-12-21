@@ -142,7 +142,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
             say("Perfil não encontrado. Rode o schema.sql no Supabase.")
             return
         }
-        loadContacts(); loadConvs(); loadStories(); loadRecentMsgs(); loadMesa()
+        loadContacts(); loadConvs(); loadStories(); loadRecentMsgs(); loadMesa(); checkUpdate()
         phase = Phase.Ready
         subscribe()
         startBeat()
@@ -152,6 +152,21 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     /** Motivo de as notificações não estarem funcionando neste aparelho (null = tudo certo). */
     var pushWarn by mutableStateOf<String?>(null)
         private set
+
+    /** Versão mais nova publicada pelo Mestre (null = este APK já é o mais novo ou o canal não existe). */
+    var update by mutableStateOf<AppUpdate?>(null)
+        private set
+
+    private suspend fun checkUpdate() {
+        try {
+            val u = sb.from("app_update").select { limit(1) }.decodeList<AppUpdate>().firstOrNull()
+            update = if (u != null && u.versionCode > BuildConfig.VERSION_CODE) u else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // tabela ainda não criada (update.sql) ou sem internet: segue sem aviso
+        }
+    }
 
     fun checkPush() {
         viewModelScope.launch { pushWarn = Push.registerCurrent(getApplication<Application>()) }
@@ -180,7 +195,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         if (phase != Phase.Ready) return
         if (pushWarn != null) checkPush()
         go {
-            loadProfiles(meId); loadContacts(); loadConvs(); loadStories(); loadRecentMsgs(); loadMesa()
+            loadProfiles(meId); loadContacts(); loadConvs(); loadStories(); loadRecentMsgs(); loadMesa(); checkUpdate()
         }
     }
 

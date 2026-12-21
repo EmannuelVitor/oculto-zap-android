@@ -160,6 +160,22 @@ fun HomeScreen(vm: AppVM) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().statusBarsPadding()) {
+            vm.update?.let { u ->
+                val ctx = LocalContext.current
+                Row(
+                    Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF5B21B6), Color(0xFF8B5CF6)))).padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Nova versão ${u.versionName} disponível", fontWeight = FontWeight.Black, fontSize = 14.sp, color = Color.White)
+                        if (u.notes.isNotBlank()) Text(u.notes, fontSize = 12.sp, color = Color(0xFFE9E1FF), maxLines = 2)
+                    }
+                    OzButton("Baixar", {
+                        try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(u.url))) }
+                        catch (e: Exception) { vm.say("Não consegui abrir o link de download.") }
+                    }, kind = 1)
+                }
+            }
             vm.pushWarn?.let { w ->
                 Row(
                     Modifier.fillMaxWidth().background(Color(0xFF3B1580)).clickable { vm.checkPush() }.padding(horizontal = 14.dp, vertical = 8.dp),

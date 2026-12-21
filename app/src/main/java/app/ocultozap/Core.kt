@@ -115,6 +115,14 @@ data class Quest(
     @SerialName("created_at") val createdAt: String = "",
 )
 
+@Serializable
+data class AppUpdate(
+    @SerialName("version_code") val versionCode: Int,
+    @SerialName("version_name") val versionName: String,
+    val url: String,
+    val notes: String = "",
+)
+
 object Supa {
     val configured: Boolean get() = BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_ANON_KEY.isNotBlank()
 
