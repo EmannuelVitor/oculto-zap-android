@@ -297,7 +297,7 @@ fun NewChatDialog(vm: AppVM, onDismiss: () -> Unit) {
     OzModal(onDismiss) {
         Text("Nova conversa", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         val asNpc = vm.me?.isNpc == true
-        val list = if (asNpc) vm.profiles.values.filter { it.id != vm.meId && !it.isNpc }.sortedBy { it.displayName.lowercase() }
+        val list = if (asNpc) vm.profiles.values.filter { it.id != vm.meId && (!it.isNpc || vm.isContact(it.id)) }.sortedBy { it.displayName.lowercase() }
                    else vm.contacts.mapNotNull { vm.profiles[it.contact] }
         if (list.isEmpty()) Text(if (asNpc) "Nenhum jogador encontrado." else "Adicione contatos primeiro (ícone de contatos em Conversas).", color = Muted, modifier = Modifier.padding(top = 10.dp))
         list.forEach { p -> PersonRow(vm, p, onClick = { vm.openDm(p.id); onDismiss() }) }

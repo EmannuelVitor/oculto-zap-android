@@ -447,7 +447,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         ct?.nickname?.takeIf { it.isNotBlank() }?.let { return it }
         val p = profiles[id] ?: return "Desconhecido"
         // Para os jogadores, um NPC que não está nos contatos aparece só pelo número, como um contato desconhecido
-        if (p.isNpc && me?.isAdmin != true) return fmtPhone(p.username)
+        if (p.isNpc && me?.isAdmin != true && me?.isNpc != true) return fmtPhone(p.username)
         return p.displayName
     }
     fun otherOf(c: Conversation): String? = members[c.id]?.firstOrNull { it.userId != meId }?.userId

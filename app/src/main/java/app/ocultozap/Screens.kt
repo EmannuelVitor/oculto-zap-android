@@ -313,7 +313,7 @@ fun ContactsTab(vm: AppVM, onBack: () -> Unit) {
     var removeFor by remember { mutableStateOf<String?>(null) }
     var profileFor by remember { mutableStateOf<String?>(null) }
     val mine = vm.contacts.mapNotNull { vm.profiles[it.contact] }.sortedBy { vm.dname(it.id).lowercase() }
-    val others = vm.profiles.values.filter { it.id != vm.meId && !vm.isContact(it.id) && (!it.isNpc || vm.me?.isAdmin == true) }.sortedBy { it.displayName.lowercase() }
+    val others = vm.profiles.values.filter { it.id != vm.meId && !vm.isContact(it.id) && (!it.isNpc || vm.me?.isAdmin == true || vm.me?.isNpc == true) }.sortedBy { it.displayName.lowercase() }
     Column(Modifier.fillMaxSize()) {
         TabHeader("Contatos", onBack)
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
