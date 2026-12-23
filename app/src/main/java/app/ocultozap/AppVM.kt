@@ -312,8 +312,12 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun addNews(title: String, body: String) = go {
-        sb.from("news").insert(buildJsonObject { put("title", title.trim()); put("body", body.trim()) })
+    fun addNews(title: String, body: String, source: String = "", imageUrl: String = "") = go {
+        sb.from("news").insert(buildJsonObject {
+            put("title", title.trim()); put("body", body.trim())
+            if (source.isNotBlank()) put("source", source.trim())
+            if (imageUrl.isNotBlank()) put("image_url", imageUrl.trim())
+        })
         loadMesa(); say("Notícia publicada.")
     }
     fun deleteNews(id: String) = go { sb.from("news").delete { filter { eq("id", id) } }; loadMesa() }
@@ -491,7 +495,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
 
     /** Central: manda uma notícia como mensagem para conversas existentes e/ou jogadores sem conversa ainda. */
     fun shareNews(n: NewsItem, convIds: List<String>, userIds: List<String>) = go {
-        val text = SOURCE + "\n" + n.title + (if (n.body.isNotBlank()) "\n\n" + n.body else "")
+        val text = n.source + "\n" + n.title + (if (n.body.isNotBlank()) "\n\n" + n.body else "")
         val dms = userIds.map { sb.postgrest.rpc("get_or_create_dm", buildJsonObject { put("other", it) }).decodeAs<String>() }
         (convIds + dms).distinct().forEach { insertMessage(it, "text", text, null) }
         loadConvs(); loadRecentMsgs()

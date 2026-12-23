@@ -94,6 +94,8 @@ data class NewsItem(
     val id: String,
     val title: String,
     val body: String = "",
+    val source: String = "Jornal da Cidade",
+    @SerialName("image_url") val imageUrl: String? = null,
     @SerialName("created_at") val createdAt: String = "",
 )
 

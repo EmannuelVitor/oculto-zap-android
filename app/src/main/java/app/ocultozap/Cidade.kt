@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -120,7 +126,7 @@ private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
                 Card {
                     val ts = parseTs(n.createdAt)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$SOURCE · ${roleplayDate(ts)}", Modifier.weight(1f), color = Accent, fontSize = 12.sp)
+                        Text("${n.source} · ${roleplayDate(ts)}", Modifier.weight(1f), color = Accent, fontSize = 12.sp)
                         if (admin) {
                             IconBtn(Ico.Send) { share = n }
                             IconBtn(Ico.Delete) { del = n }
@@ -128,6 +134,7 @@ private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
                     }
                     if (admin && ts > System.currentTimeMillis()) Text("Agendada: os jogadores veem ${fmtDay(ts)} às ${fmtTime(ts)}", color = Muted, fontSize = 12.sp)
                     Text(n.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    n.imageUrl?.let { NewsImage(it) }
                     if (n.body.isNotBlank()) Text(n.body, fontSize = 14.sp, color = Muted)
                 }
             }
@@ -144,22 +151,40 @@ private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
     if (add) {
         var title by remember { mutableStateOf("") }
         var body by remember { mutableStateOf("") }
+        var source by remember { mutableStateOf("") }
+        var image by remember { mutableStateOf("") }
         OzModal({ add = false }) {
             Text("Criar notícia", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OzField(title, { title = it }, "Título", maxLen = 120)
                 OzField(body, { body = it }, "Texto", singleLine = false, maxLen = 2000)
+                OzField(source, { source = it }, "Portal (vazio = Jornal da Cidade)", maxLen = 60)
+                OzField(image, { image = it }, "Link da imagem (opcional)", keyboard = KeyboardType.Uri, maxLen = 600)
+                if (image.startsWith("https://")) NewsImage(image.trim())
             }
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 OzButton("Cancelar", { add = false }, kind = 1)
                 OzButton("Publicar", {
-                    if (title.isBlank()) vm.say("Dê um título à notícia.") else { vm.addNews(title, body); add = false }
+                    if (title.isBlank()) vm.say("Dê um título à notícia.")
+                    else if (image.isNotBlank() && !image.trim().startsWith("https://")) vm.say("O link da imagem precisa começar com https://")
+                    else { vm.addNews(title, body, source, image); add = false }
                 })
             }
         }
     }
     share?.let { n -> ShareNewsDialog(vm, n) { share = null } }
     del?.let { n -> Confirm("Apagar a notícia \"${n.title}\"?", "Apagar", { vm.deleteNews(n.id) }, { del = null }) }
+}
+
+/** Imagem vinda direto da internet: fica só na memória enquanto o app está aberto, sem cópia no aparelho nem no servidor. */
+@Composable
+private fun NewsImage(url: String) {
+    val ctx = LocalContext.current
+    val request = remember(url) { ImageRequest.Builder(ctx).data(url).diskCachePolicy(CachePolicy.DISABLED).build() }
+    AsyncImage(
+        model = request, contentDescription = null, contentScale = ContentScale.FillWidth,
+        modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(cut(12.dp)),
+    )
 }
 
 /** Escolha de grupos, conversas privadas e jogadores para receber a notícia. */
