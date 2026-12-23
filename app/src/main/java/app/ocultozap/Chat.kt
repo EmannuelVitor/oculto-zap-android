@@ -2,6 +2,9 @@
 
 package app.ocultozap
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Icon
 import android.Manifest
 import android.content.pm.PackageManager
@@ -55,6 +58,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -83,7 +92,12 @@ fun ChatScreen(vm: AppVM, cid: String) {
     BackHandler { AudioPlayer.stop(); vm.activeChat = null }
     LaunchedEffect(cid) { vm.loadChat(cid) }
 
-    var text by remember(cid) { mutableStateOf("") }
+    var field by remember(cid) { mutableStateOf(TextFieldValue()) }
+    val text = field.text
+    var replying by remember(cid) { mutableStateOf<Message?>(null) }
+    var menuMsg by remember { mutableStateOf<Message?>(null) }
+    /** id da mensagem respondida (e limpa a faixa "respondendo"). */
+    fun takeReply(): String? = replying?.id.also { replying = null }
     var info by remember { mutableStateOf(false) }
     var delMsg by remember { mutableStateOf<Message?>(null) }
     var bigImage by remember { mutableStateOf<String?>(null) }
@@ -112,7 +126,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
         if (uri != null) scope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) { compressImage(ctx, uri) }
-                vm.sendImage(cid, bytes)
+                vm.sendImage(cid, bytes, takeReply())
             } catch (e: Exception) { vm.say("Não foi possível usar essa foto.") }
         }
     }
@@ -125,7 +139,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
         recording = false
         if (!send) { recorder.cancel(); return }
         val r = recorder.stop()
-        if (r == null) vm.say("Áudio muito curto") else vm.sendAudio(cid, r.first, r.second)
+        if (r == null) vm.say("Áudio muito curto") else vm.sendAudio(cid, r.first, r.second, takeReply())
     }
     fun beginRecording() {
         if (recorder.start()) { recording = true; secs = 0 } else vm.say("Não foi possível gravar.")
@@ -183,7 +197,15 @@ fun ChatScreen(vm: AppVM, cid: String) {
                     is Row2.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                         Text(r.label.uppercase(), color = AccentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.clip(cut(8.dp)).background(Panel2).border(1.dp, Line, cut(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp))
                     }
-                    is Row2.Msg -> Bubble(vm, r.m, c.type == "group", onDelete = { delMsg = it }, onImage = { bigImage = it })
+                    is Row2.Msg -> Bubble(
+                        vm, r.m, c.type == "group",
+                        quoted = r.m.replyTo?.let { id -> list.firstOrNull { it.id == id } },
+                        onMenu = { menuMsg = it }, onImage = { bigImage = it },
+                        onQuote = { id ->
+                            val i = rows.indexOfFirst { it is Row2.Msg && it.m.id == id }
+                            if (i >= 0) { search = false; q = ""; scope.launch { listState.animateScrollToItem(i) } }
+                        },
+                    )
                 }
             }
         }
@@ -198,6 +220,35 @@ fun ChatScreen(vm: AppVM, cid: String) {
         Text("Dica: /roll 2d20+3 rola dados no chat", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().background(Panel).padding(horizontal = 14.dp, vertical = 3.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
 
+        /* participantes para marcar com @ */
+        val cursor = field.selection.end.coerceIn(0, text.length)
+        val at = if (c.type == "group") text.take(cursor).lastIndexOf('@') else -1
+        val typed = if (at >= 0 && (at == 0 || text[at - 1].isWhitespace())) text.substring(at + 1, cursor) else null
+        val candidates = if (typed == null || typed.length > 30 || typed.contains('\n')) emptyList()
+            else vm.members[cid].orEmpty().map { it.userId }.filter { it != vm.meId && vm.mentionLabel(it).contains(typed, ignoreCase = true) }
+        if (candidates.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 190.dp).background(Panel2).verticalScroll(rememberScrollState())) {
+                candidates.forEach { id ->
+                    val label = vm.mentionLabel(id)
+                    Row(Modifier.fillMaxWidth().clickable {
+                        val head = text.take(at) + "@" + label + " "
+                        field = TextFieldValue(head + text.drop(cursor), TextRange(head.length))
+                    }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Avatar(vm.profiles[id], 30.dp)
+                        Text(label, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        /* respondendo */
+        replying?.let { m ->
+            Row(Modifier.fillMaxWidth().background(Panel).padding(start = 12.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Quote(vm, m, onClick = {}) }
+                Text("Cancelar", color = Accent, fontSize = 12.sp, modifier = Modifier.clickable { replying = null }.padding(10.dp))
+            }
+        }
+
         /* barra de envio */
         Row(Modifier.fillMaxWidth().background(Panel).padding(8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (recording) {
@@ -211,7 +262,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
             } else {
                 Box(Modifier.size(42.dp).clip(CircleShape).background(Panel2).clickable { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) { Icon(Ico.Attach, null, Modifier.size(22.dp), tint = Txt) }
                 BasicTextField(
-                    value = text, onValueChange = { text = it },
+                    value = field, onValueChange = { field = it },
                     textStyle = TextStyle(color = Txt, fontSize = 16.sp),
                     cursorBrush = SolidColor(Accent), maxLines = 5,
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(Bg).border(1.dp, Line, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 11.dp),
@@ -223,7 +274,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
                         else micPerm.launch(Manifest.permission.RECORD_AUDIO)
                     }, contentAlignment = Alignment.Center) { Icon(Ico.Mic, null, Modifier.size(22.dp), tint = OnAccent) }
                 } else {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Brand).clickable { vm.sendText(cid, text); text = "" }, contentAlignment = Alignment.Center) { Icon(Ico.Send, null, Modifier.size(22.dp), tint = OnAccent) }
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(Brand).clickable { vm.sendText(cid, text, takeReply()); field = TextFieldValue() }, contentAlignment = Alignment.Center) { Icon(Ico.Send, null, Modifier.size(22.dp), tint = OnAccent) }
                 }
             }
         }
@@ -232,6 +283,12 @@ fun ChatScreen(vm: AppVM, cid: String) {
     if (info) {
         if (c.type == "group") GroupInfoDialog(vm, cid) { info = false }
         else vm.otherOf(c)?.let { UserDialog(vm, it) { info = false } }
+    }
+    menuMsg?.let { m ->
+        OzModal({ menuMsg = null }) {
+            Text("Responder", Modifier.fillMaxWidth().clickable { replying = m; menuMsg = null }.padding(vertical = 12.dp), fontSize = 16.sp)
+            if (m.senderId == vm.meId) Text("Apagar para todos", Modifier.fillMaxWidth().clickable { delMsg = m; menuMsg = null }.padding(vertical = 12.dp), color = Danger, fontSize = 16.sp)
+        }
     }
     delMsg?.let { m -> Confirm("Apagar esta mensagem para todos?", "Apagar", { vm.deleteMessage(m) }, { delMsg = null }) }
     bigImage?.let { url ->
@@ -244,7 +301,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
 }
 
 @Composable
-private fun Bubble(vm: AppVM, m: Message, group: Boolean, onDelete: (Message) -> Unit, onImage: (String) -> Unit) {
+private fun Bubble(vm: AppVM, m: Message, group: Boolean, quoted: Message?, onMenu: (Message) -> Unit, onImage: (String) -> Unit, onQuote: (String) -> Unit) {
     if (m.kind == "system") {
         Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
             Text(m.body ?: "", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Panel).padding(horizontal = 10.dp, vertical = 3.dp))
@@ -263,22 +320,54 @@ private fun Bubble(vm: AppVM, m: Message, group: Boolean, onDelete: (Message) ->
         Column(
             Modifier.widthIn(max = 300.dp).clip(shape).background(fill)
                 .then(if (roll) Modifier.border(1.dp, AccentSoft, shape) else if (!mine) Modifier.border(1.dp, Line, shape) else Modifier)
-                .then(if (mine && !m.deleted) Modifier.combinedClickable(onClick = {}, onLongClick = { onDelete(m) }) else Modifier)
+                .then(if (!m.deleted) Modifier.combinedClickable(onClick = {}, onLongClick = { onMenu(m) }) else Modifier)
                 .padding(horizontal = 11.dp, vertical = 7.dp),
         ) {
             if (group && !mine) Text(vm.dname(m.senderId), color = hexColor(vm.profiles[m.senderId]?.color), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            if (m.replyTo != null && !m.deleted) Quote(vm, quoted, onClick = { onQuote(m.replyTo) })
             when {
                 m.deleted -> IconText(Ico.Block, "Mensagem apagada", Muted, 14.sp)
                 m.kind == "image" && m.mediaPath != null -> {
                     val url = Supa.publicUrl(m.mediaPath)
                     AsyncImage(model = url, contentDescription = "foto", contentScale = ContentScale.FillWidth,
-                        modifier = Modifier.widthIn(min = 180.dp, max = 280.dp).clip(RoundedCornerShape(10.dp)).clickable { onImage(url) })
+                        modifier = Modifier.widthIn(min = 180.dp, max = 280.dp).clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = { onImage(url) }, onLongClick = { onMenu(m) }))
                 }
                 m.kind == "audio" && m.mediaPath != null -> AudioBubble(vm, m)
                 m.kind == "roll" -> IconText(Ico.Dice, m.body ?: "", Txt, 15.sp)
-                else -> Text(m.body ?: "")
+                else -> Text(withMentions(vm, m))
             }
             Text(fmtTime(parseTs(m.createdAt)), color = Color(0xFFB8B0D6), fontSize = 10.sp, modifier = Modifier.align(Alignment.End).padding(top = 2.dp))
+        }
+    }
+}
+
+/** Trecho da mensagem respondida. */
+@Composable
+private fun Quote(vm: AppVM, m: Message?, onClick: () -> Unit) {
+    val who = when { m == null -> ""; m.senderId == vm.meId -> "Você"; else -> vm.dname(m.senderId) }
+    val what = when {
+        m == null -> "Mensagem anterior"
+        m.deleted -> "Mensagem apagada"
+        m.kind == "image" -> "Foto"
+        m.kind == "audio" -> "Áudio"
+        else -> m.body ?: ""
+    }
+    Column(Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x33000000)).clickable { onClick() }.padding(horizontal = 9.dp, vertical = 5.dp)) {
+        if (who.isNotEmpty()) Text(who, color = AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(what, color = Color(0xFFD4CDF0), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Texto da mensagem com os "@nome" destacados. */
+private fun withMentions(vm: AppVM, m: Message): AnnotatedString = buildAnnotatedString {
+    val body = m.body ?: ""
+    append(body)
+    m.mentions.forEach { id ->
+        val tag = "@" + vm.mentionLabel(id)
+        var i = body.indexOf(tag, ignoreCase = true)
+        while (i >= 0) {
+            addStyle(SpanStyle(color = AccentSoft, fontWeight = FontWeight.Bold), i, i + tag.length)
+            i = body.indexOf(tag, i + tag.length, ignoreCase = true)
         }
     }
 }

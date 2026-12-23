@@ -68,6 +68,8 @@ data class Message(
     @SerialName("media_path") val mediaPath: String? = null,
     val deleted: Boolean = false,
     @SerialName("created_at") val createdAt: String = "",
+    @SerialName("reply_to") val replyTo: String? = null,
+    val mentions: List<String> = emptyList(),
 )
 
 @Serializable

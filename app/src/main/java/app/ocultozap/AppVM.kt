@@ -26,6 +26,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -481,12 +483,14 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun insertMessage(cid: String, kind: String, body: String?, media: String?) {
+    private suspend fun insertMessage(cid: String, kind: String, body: String?, media: String?, replyTo: String? = null, mentions: List<String> = emptyList()) {
         val row = buildJsonObject {
             put("conversation_id", cid)
             put("kind", kind)
             if (body != null) put("body", body)
             if (media != null) put("media_path", media)
+            if (replyTo != null) put("reply_to", replyTo)
+            if (mentions.isNotEmpty()) put("mentions", buildJsonArray { mentions.forEach { add(JsonPrimitive(it)) } })
         }
         val m = sb.from("messages").insert(row) { select() }.decodeSingle<Message>()
         addMsg(m)
@@ -502,13 +506,21 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         say("Notícia compartilhada.")
     }
 
-    fun sendText(cid: String, text: String) {
+    /** Nome que vai escrito no "@": o que todos podem ver (NPC aparece só pelo número). */
+    fun mentionLabel(id: String): String {
+        val p = profiles[id] ?: return "Desconhecido"
+        return if (p.isNpc) fmtPhone(p.username) else p.displayName
+    }
+
+    fun sendText(cid: String, text: String, replyTo: String? = null) {
         val t = text.trim()
         if (t.isEmpty()) return
+        val mentions = if (convs[cid]?.type != "group") emptyList() else
+            members[cid].orEmpty().map { it.userId }.filter { it != meId && t.contains("@" + mentionLabel(it), ignoreCase = true) }
         when (val r = parseRoll(t, me?.displayName ?: "")) {
             is Roll.Err -> say(r.msg)
-            is Roll.Ok -> go { insertMessage(cid, "roll", r.text, null) }
-            null -> go { insertMessage(cid, "text", t, null) }
+            is Roll.Ok -> go { insertMessage(cid, "roll", r.text, null, replyTo) }
+            null -> go { insertMessage(cid, "text", t, null, replyTo, mentions) }
         }
     }
 
@@ -521,14 +533,14 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         return path
     }
 
-    fun sendImage(cid: String, bytes: ByteArray) = go {
+    fun sendImage(cid: String, bytes: ByteArray, replyTo: String? = null) = go {
         say("Enviando foto…")
-        insertMessage(cid, "image", null, upload(bytes, "jpg", "image/jpeg"))
+        insertMessage(cid, "image", null, upload(bytes, "jpg", "image/jpeg"), replyTo)
     }
 
-    fun sendAudio(cid: String, bytes: ByteArray, seconds: Int) = go {
+    fun sendAudio(cid: String, bytes: ByteArray, seconds: Int, replyTo: String? = null) = go {
         say("Enviando áudio…")
-        insertMessage(cid, "audio", seconds.toString(), upload(bytes, "m4a", "audio/mp4"))
+        insertMessage(cid, "audio", seconds.toString(), upload(bytes, "m4a", "audio/mp4"), replyTo)
     }
 
     fun deleteMessage(m: Message) = go {

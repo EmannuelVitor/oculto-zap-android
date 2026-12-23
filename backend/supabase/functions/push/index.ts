@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
   ]);
   const ids = (mem ?? []).map((x) => x.user_id).filter((id) => id !== m.sender_id);
   if (!ids.length) return new Response("nobody");
-  const { data: toks } = await sb.from("push_tokens").select("token").in("user_id", ids);
+  const { data: toks } = await sb.from("push_tokens").select("token, user_id").in("user_id", ids);
   if (!toks?.length) return new Response("no tokens");
 
   const text = m.kind === "image" ? "📷 Foto" : m.kind === "audio" ? "🎤 Áudio" : (m.body ?? "");
@@ -51,14 +51,16 @@ Deno.serve(async (req) => {
   const at = await accessToken();
 
   const results: string[] = [];
-  await Promise.all(toks.map(async ({ token }) => {
+  const mentioned = new Set<string>(m.mentions ?? []);
+  await Promise.all(toks.map(async ({ token, user_id }) => {
+    const marked = mentioned.has(user_id);
     const r = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
       method: "POST",
       headers: { Authorization: `Bearer ${at}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         message: {
           token,
-          notification: { title, body },
+          notification: { title: marked ? `${shown} mencionou você` : title, body: marked && conv?.type === "group" ? `${conv.name}: ${text}` : body },
           data: { conversation_id: String(m.conversation_id) },
           android: { priority: "HIGH", notification: { channel_id: "mensagens", tag: String(m.conversation_id) } },
         },
