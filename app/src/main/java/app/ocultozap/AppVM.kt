@@ -58,6 +58,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
 
     var toast by mutableStateOf<String?>(null)
     var activeChat by mutableStateOf<String?>(null)
+    /** Em grupos: qual NPC o Mestre está usando para falar em cada conversa (ausente = a própria conta). */
+    val speakAs = mutableStateMapOf<String, String>()
     var pendingOpen by mutableStateOf<String?>(null)
 
     /** true quando o Mestre está "vestindo" um NPC e a sessão dele está guardada para voltar */
@@ -211,7 +213,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         rtJob?.cancel(); beatJob?.cancel()
         val ch = channel; channel = null
         if (ch != null) viewModelScope.launch { try { sb.realtime.removeChannel(ch) } catch (_: Exception) {} }
-        profiles.clear(); contacts.clear(); convs.clear(); members.clear(); msgs.clear(); stories.clear(); views.clear(); onceViews.clear(); news.clear(); events.clear(); quests.clear(); follows.clear()
+        profiles.clear(); contacts.clear(); convs.clear(); members.clear(); msgs.clear(); stories.clear(); views.clear(); onceViews.clear(); news.clear(); events.clear(); quests.clear(); follows.clear(); speakAs.clear()
         me = null; activeChat = null; pushWarn = null
     }
 
@@ -400,6 +402,11 @@ class AppVM(app: Application) : AndroidViewModel(app) {
             val m = when (a) {
                 is PostgresAction.Insert -> a.decodeRecord<Message>()
                 is PostgresAction.Update -> a.decodeRecord<Message>()
+                is PostgresAction.Delete -> {
+                    val gone = a.oldRecord["id"]?.jsonPrimitive?.content ?: return
+                    msgs.keys.toList().forEach { k -> msgs[k] = msgs[k].orEmpty().filterNot { it.id == gone } }
+                    return
+                }
                 else -> return
             }
             if (convs[m.conversationId] == null) loadConvs()
@@ -486,7 +493,20 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun insertMessage(cid: String, kind: String, body: String?, media: String?, replyTo: String? = null, mentions: List<String> = emptyList()) {
+    private suspend fun insertMessage(cid: String, kind: String, body: String?, media: String?, replyTo: String? = null, mentions: List<String> = emptyList(), asSelf: Boolean = false) {
+        val npc = if (asSelf) null else speakerFor(cid)
+        if (npc != null) {
+            val sent = sb.postgrest.rpc("send_as", buildJsonObject {
+                put("p_npc", npc); put("p_cid", cid); put("p_kind", kind)
+                if (body != null) put("p_body", body)
+                if (media != null) put("p_media", media)
+                if (replyTo != null) put("p_reply", replyTo)
+                put("p_mentions", buildJsonArray { mentions.forEach { add(JsonPrimitive(it)) } })
+            }).decodeAs<Message>()
+            addMsg(sent)
+            markRead(cid)
+            return
+        }
         val row = buildJsonObject {
             put("conversation_id", cid)
             put("kind", kind)
@@ -504,7 +524,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     fun shareNews(n: NewsItem, convIds: List<String>, userIds: List<String>) = go {
         val text = n.source + "\n" + n.title + (if (n.body.isNotBlank()) "\n\n" + n.body else "")
         val dms = userIds.map { sb.postgrest.rpc("get_or_create_dm", buildJsonObject { put("other", it) }).decodeAs<String>() }
-        (convIds + dms).distinct().forEach { insertMessage(it, "text", text, null) }
+        (convIds + dms).distinct().forEach { insertMessage(it, "text", text, null, asSelf = true) }
         loadConvs(); loadRecentMsgs()
         say("Notícia compartilhada.")
     }
@@ -520,7 +540,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         if (t.isEmpty()) return
         val mentions = if (convs[cid]?.type != "group") emptyList() else
             members[cid].orEmpty().map { it.userId }.filter { it != meId && t.contains("@" + mentionLabel(it), ignoreCase = true) }
-        when (val r = parseRoll(t, me?.displayName ?: "")) {
+        when (val r = parseRoll(t, speakerFor(cid)?.let { mentionLabel(it) } ?: me?.displayName ?: "")) {
             is Roll.Err -> say(r.msg)
             is Roll.Ok -> go { insertMessage(cid, "roll", r.text, null, replyTo) }
             null -> go { insertMessage(cid, "text", t, null, replyTo, mentions) }
@@ -562,6 +582,31 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         val path = sb.postgrest.rpc("open_once", buildJsonObject { put("mid", m.id) }).decodeAs<String>()
         onceViews.add(OnceView(m.id, meId))
         onReady(sb.storage.from("once").downloadAuthenticated(path))
+    }
+
+    fun speakerFor(cid: String): String? =
+        speakAs[cid]?.takeIf { canPublish && convs[cid]?.type == "group" && it != meId }
+
+    /** Conversa privada: troca de conta e abre a conversa da nova identidade com a mesma pessoa. */
+    fun changeSpeaker(npcId: String?, groupId: String?, dmWith: String?) = go {
+        if (npcMode) {
+            Push.unregister(getApplication<Application>())
+            teardown(); phase = Phase.Loading
+            returnToMaster()
+            if (phase != Phase.Ready) return@go
+        }
+        if (npcId != null) switchToNpc(npcId).join()
+        if (phase != Phase.Ready) return@go
+        if (dmWith != null) {
+            val dm = sb.postgrest.rpc("get_or_create_dm", buildJsonObject { put("other", dmWith) }).decodeAs<String>()
+            loadConvs(); activeChat = dm
+        } else if (groupId != null && convs[groupId] != null) activeChat = groupId
+    }
+
+    /** Remove de vez os registros "Mensagem apagada" (uma só, ou todas da conversa). */
+    fun purgeDeleted(cid: String, id: String? = null) = go {
+        sb.from("messages").delete { filter { eq("conversation_id", cid); eq("deleted", true); if (id != null) eq("id", id) } }
+        msgs[cid] = msgs[cid].orEmpty().filterNot { it.deleted && (id == null || it.id == id) }
     }
 
     fun deleteMessage(m: Message) = go {

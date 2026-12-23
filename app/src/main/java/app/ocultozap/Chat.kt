@@ -2,6 +2,7 @@
 
 package app.ocultozap
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.heightIn
@@ -218,14 +219,9 @@ fun ChatScreen(vm: AppVM, cid: String) {
             }
         }
 
-        /* quem envia (Mestre vestindo um NPC) e dica de dados */
-        if (vm.npcMode) {
-            Row(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 14.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Ico.Swap, null, Modifier.size(14.dp), tint = Accent)
-                Text("Enviando como ${vm.me?.displayName ?: ""}", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        Text("Dica: /roll 2d20+3 rola dados no chat", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().background(Panel).padding(horizontal = 14.dp, vertical = 3.dp))
+        /* quem fala: o Mestre escolhe o NPC sem sair da conversa */
+        if (vm.canPublish) SpeakerBar(vm, c)
+        else Text("Dica: /roll 2d20+3 rola dados no chat", color = Muted, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().background(Panel).padding(horizontal = 14.dp, vertical = 3.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
 
         /* participantes para marcar com @ */
@@ -274,7 +270,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
                     textStyle = TextStyle(color = Txt, fontSize = 16.sp),
                     cursorBrush = SolidColor(Accent), maxLines = 5,
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(Bg).border(1.dp, Line, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 11.dp),
-                    decorationBox = { inner -> Box { if (text.isEmpty()) Text("Mensagem", color = Muted, fontSize = 16.sp); inner() } },
+                    decorationBox = { inner -> Box { if (text.isEmpty()) Text(vm.speakerFor(cid)?.let { "Mensagem como ${vm.dname(it)}" } ?: "Mensagem", color = Muted, fontSize = 16.sp, maxLines = 1); inner() } },
                 )
                 if (text.isBlank()) {
                     Box(Modifier.size(42.dp).clip(CircleShape).background(Brand).clickable {
@@ -293,9 +289,14 @@ fun ChatScreen(vm: AppVM, cid: String) {
         else vm.otherOf(c)?.let { UserDialog(vm, it) { info = false } }
     }
     menuMsg?.let { m ->
-        OzModal({ menuMsg = null }) {
+        if (m.deleted) OzModal({ menuMsg = null }) {
+            Text("Remover este registro", Modifier.fillMaxWidth().clickable { vm.purgeDeleted(cid, m.id); menuMsg = null }.padding(vertical = 12.dp), fontSize = 16.sp)
+            Text("Remover todos os apagados desta conversa", Modifier.fillMaxWidth().clickable { vm.purgeDeleted(cid); menuMsg = null }.padding(vertical = 12.dp), color = Danger, fontSize = 16.sp)
+        }
+        else OzModal({ menuMsg = null }) {
             Text("Responder", Modifier.fillMaxWidth().clickable { replying = m; menuMsg = null }.padding(vertical = 12.dp), fontSize = 16.sp)
-            if (m.senderId == vm.meId) Text("Apagar para todos", Modifier.fillMaxWidth().clickable { delMsg = m; menuMsg = null }.padding(vertical = 12.dp), color = Danger, fontSize = 16.sp)
+            val canDelete = m.senderId == vm.meId || (vm.canPublish && vm.profiles[m.senderId]?.isNpc == true)
+            if (canDelete) Text("Apagar para todos", Modifier.fillMaxWidth().clickable { delMsg = m; menuMsg = null }.padding(vertical = 12.dp), color = Danger, fontSize = 16.sp)
         }
     }
     delMsg?.let { m -> Confirm("Apagar esta mensagem para todos?", "Apagar", { vm.deleteMessage(m) }, { delMsg = null }) }
@@ -347,7 +348,7 @@ private fun Bubble(vm: AppVM, m: Message, group: Boolean, quoted: Message?, onMe
         Column(
             Modifier.widthIn(max = 300.dp).clip(shape).background(fill)
                 .then(if (roll) Modifier.border(1.dp, AccentSoft, shape) else if (!mine) Modifier.border(1.dp, Line, shape) else Modifier)
-                .then(if (!m.deleted) Modifier.combinedClickable(onClick = {}, onLongClick = { onMenu(m) }) else Modifier)
+                .then(if (!m.deleted || vm.canPublish) Modifier.combinedClickable(onClick = {}, onLongClick = { onMenu(m) }) else Modifier)
                 .padding(horizontal = 11.dp, vertical = 7.dp),
         ) {
             if (group && !mine) Text(vm.dname(m.senderId), color = hexColor(vm.profiles[m.senderId]?.color), fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -374,6 +375,36 @@ private fun Bubble(vm: AppVM, m: Message, group: Boolean, quoted: Message?, onMe
                 else -> Text(withMentions(vm, m))
             }
             Text(fmtTime(parseTs(m.createdAt)), color = Color(0xFFB8B0D6), fontSize = 10.sp, modifier = Modifier.align(Alignment.End).padding(top = 2.dp))
+        }
+    }
+}
+
+/** Fileira de identidades do Mestre: um toque troca quem está falando. */
+@Composable
+private fun SpeakerBar(vm: AppVM, c: Conversation) {
+    val group = c.type == "group"
+    val other = if (group) null else vm.otherOf(c)
+    val current = vm.speakerFor(c.id) ?: vm.meId
+    val npcs = vm.profiles.values.filter { it.isNpc && it.id != vm.meId && it.id != other }.sortedBy { it.displayName.lowercase() }
+    Row(Modifier.fillMaxWidth().background(Panel).horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Falar como", color = Muted, fontSize = 11.sp)
+        @Composable
+        fun chip(label: String, profile: Profile?, selected: Boolean, onClick: () -> Unit) {
+            Row(
+                Modifier.clip(RoundedCornerShape(20.dp)).background(if (selected) AccentSoft.copy(alpha = 0.22f) else Panel2)
+                    .border(1.dp, if (selected) Accent else Line, RoundedCornerShape(20.dp)).clickable { onClick() }.padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Avatar(profile, 26.dp)
+                Text(label, fontSize = 13.sp, color = if (selected) Accent else Txt, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+            }
+        }
+        chip(if (vm.npcMode) vm.me?.displayName ?: "" else "Eu", vm.me, current == vm.meId) { vm.speakAs.remove(c.id) }
+        if (vm.npcMode) chip("Mestre", null, false) { vm.changeSpeaker(null, if (group) c.id else null, other) }
+        npcs.forEach { n ->
+            chip(n.displayName, n, current == n.id) {
+                if (group) vm.speakAs[c.id] = n.id else vm.changeSpeaker(n.id, null, other)
+            }
         }
     }
 }

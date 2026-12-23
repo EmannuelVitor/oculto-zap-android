@@ -36,7 +36,12 @@ Deno.serve(async (req) => {
     sb.from("profiles").select("display_name, username, is_npc").eq("id", m.sender_id).single(),
     sb.from("conversation_members").select("user_id").eq("conversation_id", m.conversation_id),
   ]);
-  const ids = (mem ?? []).map((x) => x.user_id).filter((id) => id !== m.sender_id);
+  let ids = (mem ?? []).map((x) => x.user_id).filter((id) => id !== m.sender_id);
+  // fala de NPC é escrita pelo Mestre: não notificar o próprio Mestre
+  if (sender?.is_npc && ids.length) {
+    const { data: adm } = await sb.from("profiles").select("id").eq("is_admin", true).in("id", ids);
+    ids = ids.filter((id) => !(adm ?? []).some((x) => x.id === id));
+  }
   if (!ids.length) return new Response("nobody");
   const { data: toks } = await sb.from("push_tokens").select("token, user_id").in("user_id", ids);
   if (!toks?.length) return new Response("no tokens");
