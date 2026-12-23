@@ -1,5 +1,6 @@
 package app.ocultozap
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -125,6 +126,8 @@ private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
             items(vm.news, key = { it.id }) { n ->
                 Card {
                     val ts = parseTs(n.createdAt)
+                    var open by remember { mutableStateOf(false) }
+                    Column(Modifier.fillMaxWidth().clickable { open = !open }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${n.source} · ${roleplayDate(ts)}", Modifier.weight(1f), color = Accent, fontSize = 12.sp)
                         if (admin) {
@@ -134,8 +137,10 @@ private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
                     }
                     if (admin && ts > System.currentTimeMillis()) Text("Agendada: os jogadores veem ${fmtDay(ts)} às ${fmtTime(ts)}", color = Muted, fontSize = 12.sp)
                     Text(n.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    n.imageUrl?.let { NewsImage(it) }
-                    if (n.body.isNotBlank()) Text(n.body, fontSize = 14.sp, color = Muted)
+                    n.imageUrl?.let { NewsImage(it, open) }
+                    if (n.body.isNotBlank()) Text(n.body, fontSize = if (open) 15.sp else 14.sp, color = if (open) Txt else Muted, maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (open) "Mostrar menos" else "Toque para ler tudo", color = Accent, fontSize = 12.sp)
+                    }
                 }
             }
             if (next != null) item {
@@ -178,12 +183,12 @@ private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
 
 /** Imagem vinda direto da internet: fica só na memória enquanto o app está aberto, sem cópia no aparelho nem no servidor. */
 @Composable
-private fun NewsImage(url: String) {
+private fun NewsImage(url: String, full: Boolean = false) {
     val ctx = LocalContext.current
-    val request = remember(url) { ImageRequest.Builder(ctx).data(url).diskCachePolicy(CachePolicy.DISABLED).build() }
+    val request = remember(url) { ImageRequest.Builder(ctx).data(url).addHeader("User-Agent", "Oculto-zap/1.0 (app de RPG)").diskCachePolicy(CachePolicy.DISABLED).build() }
     AsyncImage(
-        model = request, contentDescription = null, contentScale = ContentScale.FillWidth,
-        modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(cut(12.dp)),
+        model = request, contentDescription = null, contentScale = if (full) ContentScale.FillWidth else ContentScale.Crop,
+        modifier = Modifier.fillMaxWidth().then(if (full) Modifier else Modifier.heightIn(max = 160.dp)).clip(cut(12.dp)),
     )
 }
 
