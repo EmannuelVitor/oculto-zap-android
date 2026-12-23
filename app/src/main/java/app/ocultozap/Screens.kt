@@ -412,13 +412,20 @@ fun ProfileTab(vm: AppVM, onCentral: () -> Unit) {
     if (admin) AdminDialog(vm) { admin = false }
     if (newNpc) {
         var nn by remember { mutableStateOf("") }
+        var np by remember { mutableStateOf("") }
         OzModal({ newNpc = false }) {
             Text("Criar perfil", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("Um NPC é uma conta só sua: você assume o perfil dele para falar com os jogadores.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-            Box(Modifier.padding(vertical = 10.dp)) { OzField(nn, { nn = it }, "Nome de exibição", maxLen = 30) }
+            Text("Um NPC é uma conta só sua. Para os jogadores ele aparece como um número desconhecido. Sem nome, você também o vê só pelo número.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OzField(nn, { nn = it }, "Nome (opcional)", maxLen = 30)
+                OzField(np, { np = it }, "Número desconhecido (vazio = aleatório)", keyboard = KeyboardType.Phone, maxLen = 20)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 OzButton("Cancelar", { newNpc = false }, kind = 1)
-                OzButton("Criar perfil", { if (nn.isBlank()) vm.say("Dê um nome ao perfil.") else { vm.adminCreateNpc(nn.trim()); newNpc = false } })
+                OzButton("Criar perfil", {
+                    if (np.isNotBlank() && normPhone(np).length !in 8..15) vm.say("O número precisa ter de 8 a 15 dígitos.")
+                    else { vm.adminCreateNpc(nn.trim(), np); newNpc = false }
+                })
             }
         }
     }

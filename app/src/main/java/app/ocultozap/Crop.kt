@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -97,7 +98,7 @@ fun CropDialog(uri: Uri, onCancel: () -> Unit, onDone: (ByteArray) -> Unit) {
 private fun CropBody(bmp: Bitmap, onCancel: () -> Unit, onDone: (ByteArray) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        val sPx = with(density) { minOf((maxWidth - 32.dp).toPx(), (maxHeight - 170.dp).toPx()) }
+        val sPx = with(density) { minOf((maxWidth - 32.dp).toPx(), (maxHeight - 260.dp).toPx()) }
         val k0 = sPx / minOf(bmp.width, bmp.height)     // zoom mínimo: a foto cobre todo o quadrado
         var z by remember { mutableFloatStateOf(1f) }
         var ox by remember { mutableFloatStateOf(0f) }
@@ -127,9 +128,13 @@ private fun CropBody(bmp: Bitmap, onCancel: () -> Unit, onDone: (ByteArray) -> U
         }
 
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OzButton("Cancelar", onCancel, Modifier.weight(1f), kind = 1)
+                OzButton("Usar foto", { onDone(crop()) }, Modifier.weight(1f))
+            }
             Text(
                 "Arraste para mover e use dois dedos para dar zoom",
-                color = Color.White, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Canvas(
@@ -161,10 +166,6 @@ private fun CropBody(bmp: Bitmap, onCancel: () -> Unit, onDone: (ByteArray) -> U
                     drawPath(shade, Color(0x99000000))
                     drawCircle(Color.White, radius = size.width / 2f - 1f, style = Stroke(2f))
                 }
-            }
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OzButton("Cancelar", onCancel, Modifier.weight(1f), kind = 1)
-                OzButton("Usar foto", { onDone(crop()) }, Modifier.weight(1f))
             }
         }
     }

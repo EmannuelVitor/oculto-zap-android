@@ -667,8 +667,10 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     }
 
     /* ------------------------------------------------------------ NPCs */
-    fun adminCreateNpc(name: String) = go {
-        sb.postgrest.rpc("admin_create_npc", buildJsonObject { put("dname", name) })
+    /** phone vazio = número aleatório; nome vazio = o NPC aparece só pelo número. */
+    fun adminCreateNpc(name: String, phone: String = "") = go {
+        if (phone.isBlank() && name.isNotBlank()) sb.postgrest.rpc("admin_create_npc", buildJsonObject { put("dname", name) })
+        else sb.postgrest.rpc("admin_create_npc_numero", buildJsonObject { put("dname", name); put("phone", normPhone(phone)) })
         loadProfiles()
         say("NPC criado.")
     }
