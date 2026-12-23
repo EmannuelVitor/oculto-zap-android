@@ -22,7 +22,7 @@ android {
         targetSdk = 35
         // O número do build do GitHub vira o versionCode: cada APK novo é maior que o anterior (usado pelo canal de atualização)
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.13"
+        versionName = "0.14"
         buildConfigField("String", "SUPABASE_URL", "\"${oz.getProperty("SUPABASE_URL", "").trim()}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${oz.getProperty("SUPABASE_ANON_KEY", "").trim()}\"")
     }
