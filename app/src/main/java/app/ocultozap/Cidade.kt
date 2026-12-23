@@ -98,6 +98,13 @@ private fun Card(dim: Boolean = false, content: @Composable ColumnScope.() -> Un
 
 private val listPad = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
 
+/** O RPG se passa em 2016: a notícia mostra o mês real de publicação com o ano do jogo. */
+private const val GAME_YEAR = 2016
+private fun roleplayDate(ts: Long): String {
+    val m = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).month.getDisplayName(java.time.format.TextStyle.FULL, Locale("pt", "BR"))
+    return m.replaceFirstChar { it.uppercase() } + " de " + GAME_YEAR
+}
+
 /* ----------------------------------------------------------------- notícias */
 @Composable
 private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
@@ -113,12 +120,13 @@ private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
                 Card {
                     val ts = parseTs(n.createdAt)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$SOURCE · ${fmtDay(ts)}, ${fmtTime(ts)}", Modifier.weight(1f), color = Accent, fontSize = 12.sp)
+                        Text("$SOURCE · ${roleplayDate(ts)}", Modifier.weight(1f), color = Accent, fontSize = 12.sp)
                         if (admin) {
                             IconBtn(Ico.Send) { share = n }
                             IconBtn(Ico.Delete) { del = n }
                         }
                     }
+                    if (admin && ts > System.currentTimeMillis()) Text("Agendada: os jogadores veem ${fmtDay(ts)} às ${fmtTime(ts)}", color = Muted, fontSize = 12.sp)
                     Text(n.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     if (n.body.isNotBlank()) Text(n.body, fontSize = 14.sp, color = Muted)
                 }
