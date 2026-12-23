@@ -16,14 +16,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +103,7 @@ private val listPad = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bott
 private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
     var add by remember { mutableStateOf(false) }
     var del by remember { mutableStateOf<NewsItem?>(null) }
+    var share by remember { mutableStateOf<NewsItem?>(null) }
     val next = nextEvent(vm)
     Column(Modifier.fillMaxSize()) {
         if (admin) AdminBar("Criar notícia") { add = true }
@@ -110,7 +114,10 @@ private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
                     val ts = parseTs(n.createdAt)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("$SOURCE · ${fmtDay(ts)}, ${fmtTime(ts)}", Modifier.weight(1f), color = Accent, fontSize = 12.sp)
-                        if (admin) IconBtn(Ico.Delete) { del = n }
+                        if (admin) {
+                            IconBtn(Ico.Send) { share = n }
+                            IconBtn(Ico.Delete) { del = n }
+                        }
                     }
                     Text(n.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     if (n.body.isNotBlank()) Text(n.body, fontSize = 14.sp, color = Muted)
@@ -143,7 +150,46 @@ private fun NewsList(vm: AppVM, admin: Boolean, onCalendar: () -> Unit) {
             }
         }
     }
+    share?.let { n -> ShareNewsDialog(vm, n) { share = null } }
     del?.let { n -> Confirm("Apagar a notícia \"${n.title}\"?", "Apagar", { vm.deleteNews(n.id) }, { del = null }) }
+}
+
+/** Escolha de grupos, conversas privadas e jogadores para receber a notícia. */
+@Composable
+private fun ShareNewsDialog(vm: AppVM, n: NewsItem, onDismiss: () -> Unit) {
+    val convIds = remember(n.id) { mutableStateListOf<String>() }
+    val userIds = remember(n.id) { mutableStateListOf<String>() }
+    val convs = vm.convs.values.sortedBy { vm.convTitle(it).lowercase() }
+    val groups = convs.filter { it.type == "group" }
+    val dms = convs.filter { it.type == "dm" }
+    val withDm = dms.mapNotNull { vm.otherOf(it) }.toSet()
+    val others = vm.profiles.values.filter { it.id != vm.meId && !it.isNpc && it.id !in withDm }.sortedBy { it.displayName.lowercase() }
+    OzModal(onDismiss) {
+        Text("Compartilhar notícia", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(n.title, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        if (groups.isNotEmpty()) SectionLabel("Grupos")
+        groups.forEach { c -> PickRow(vm.convTitle(c), c.id, convIds) }
+        if (dms.isNotEmpty() || others.isNotEmpty()) SectionLabel("Privado")
+        dms.forEach { c -> PickRow(vm.convTitle(c), c.id, convIds) }
+        others.forEach { p -> PickRow(vm.dname(p.id), p.id, userIds) }
+        if (convs.isEmpty() && others.isEmpty()) Text("Nenhum destino disponível.", color = Muted, fontSize = 13.sp)
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            OzButton("Cancelar", onDismiss, kind = 1)
+            OzButton("Enviar", {
+                vm.shareNews(n, convIds.toList(), userIds.toList()); onDismiss()
+            }, enabled = convIds.isNotEmpty() || userIds.isNotEmpty(), icon = Ico.Send)
+        }
+    }
+}
+
+@Composable
+private fun PickRow(name: String, id: String, chosen: SnapshotStateList<String>) {
+    val on = id in chosen
+    fun toggle() { if (id in chosen) chosen.remove(id) else chosen.add(id) }
+    Row(Modifier.fillMaxWidth().clickable { toggle() }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Checkbox(checked = on, onCheckedChange = { toggle() })
+        Text(name, maxLines = 1)
+    }
 }
 
 /* --------------------------------------------------------------- calendário */

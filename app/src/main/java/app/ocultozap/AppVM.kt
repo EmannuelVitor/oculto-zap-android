@@ -489,6 +489,15 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         markRead(cid)
     }
 
+    /** Central: manda uma notícia como mensagem para conversas existentes e/ou jogadores sem conversa ainda. */
+    fun shareNews(n: NewsItem, convIds: List<String>, userIds: List<String>) = go {
+        val text = SOURCE + "\n" + n.title + (if (n.body.isNotBlank()) "\n\n" + n.body else "")
+        val dms = userIds.map { sb.postgrest.rpc("get_or_create_dm", buildJsonObject { put("other", it) }).decodeAs<String>() }
+        (convIds + dms).distinct().forEach { insertMessage(it, "text", text, null) }
+        loadConvs(); loadRecentMsgs()
+        say("Notícia compartilhada.")
+    }
+
     fun sendText(cid: String, text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
