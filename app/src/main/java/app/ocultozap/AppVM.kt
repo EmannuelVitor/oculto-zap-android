@@ -54,6 +54,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val msgs = mutableStateMapOf<String, List<Message>>()
     val stories = mutableStateListOf<Story>()
     val views = mutableStateListOf<StoryView>()
+    val onceViews = mutableStateListOf<OnceView>()
 
     var toast by mutableStateOf<String?>(null)
     var activeChat by mutableStateOf<String?>(null)
@@ -210,7 +211,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         rtJob?.cancel(); beatJob?.cancel()
         val ch = channel; channel = null
         if (ch != null) viewModelScope.launch { try { sb.realtime.removeChannel(ch) } catch (_: Exception) {} }
-        profiles.clear(); contacts.clear(); convs.clear(); members.clear(); msgs.clear(); stories.clear(); views.clear(); news.clear(); events.clear(); quests.clear(); follows.clear()
+        profiles.clear(); contacts.clear(); convs.clear(); members.clear(); msgs.clear(); stories.clear(); views.clear(); onceViews.clear(); news.clear(); events.clear(); quests.clear(); follows.clear()
         me = null; activeChat = null; pushWarn = null
     }
 
@@ -269,6 +270,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
             }.decodeList<Message>()
             msgs[cid] = mergeMsgs(msgs[cid], l)
             markRead(cid)
+            val ov = sb.from("message_views").select().decodeList<OnceView>()
+            onceViews.clear(); onceViews.addAll(ov)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -541,6 +544,24 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     fun sendAudio(cid: String, bytes: ByteArray, seconds: Int, replyTo: String? = null) = go {
         say("Enviando áudio…")
         insertMessage(cid, "audio", seconds.toString(), upload(bytes, "m4a", "audio/mp4"), replyTo)
+    }
+
+    /** Foto de visualização única: vai para o bucket privado; o texto é o que versões antigas e a notificação mostram. */
+    fun sendOnce(cid: String, bytes: ByteArray, replyTo: String? = null) = go {
+        say("Enviando foto…")
+        val path = "$meId/${UUID.randomUUID()}.jpg"
+        sb.storage.from("once").upload(path, bytes) {
+            upsert = false
+            contentType = ContentType.parse("image/jpeg")
+        }
+        insertMessage(cid, "once", "📷 Foto de visualização única", path, replyTo)
+    }
+
+    /** O servidor só libera uma vez por pessoa; os bytes ficam apenas na memória. */
+    fun openOnce(m: Message, onReady: (ByteArray) -> Unit) = go {
+        val path = sb.postgrest.rpc("open_once", buildJsonObject { put("mid", m.id) }).decodeAs<String>()
+        onceViews.add(OnceView(m.id, meId))
+        onReady(sb.storage.from("once").downloadAuthenticated(path))
     }
 
     fun deleteMessage(m: Message) = go {

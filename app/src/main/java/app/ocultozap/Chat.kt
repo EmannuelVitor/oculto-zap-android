@@ -17,6 +17,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +105,9 @@ fun ChatScreen(vm: AppVM, cid: String) {
     var info by remember { mutableStateOf(false) }
     var delMsg by remember { mutableStateOf<Message?>(null) }
     var bigImage by remember { mutableStateOf<String?>(null) }
+    var attach by remember { mutableStateOf(false) }
+    var sendAsOnce by remember { mutableStateOf(false) }
+    var secret by remember { mutableStateOf<ByteArray?>(null) }
 
     val list = vm.msgs[cid].orEmpty()
     val rows = remember(list) {
@@ -126,7 +133,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
         if (uri != null) scope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) { compressImage(ctx, uri) }
-                vm.sendImage(cid, bytes, takeReply())
+                if (sendAsOnce) vm.sendOnce(cid, bytes, takeReply()) else vm.sendImage(cid, bytes, takeReply())
             } catch (e: Exception) { vm.say("Não foi possível usar essa foto.") }
         }
     }
@@ -201,6 +208,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
                         vm, r.m, c.type == "group",
                         quoted = r.m.replyTo?.let { id -> list.firstOrNull { it.id == id } },
                         onMenu = { menuMsg = it }, onImage = { bigImage = it },
+                        onOnce = { vm.openOnce(it) { bytes -> secret = bytes } },
                         onQuote = { id ->
                             val i = rows.indexOfFirst { it is Row2.Msg && it.m.id == id }
                             if (i >= 0) { search = false; q = ""; scope.launch { listState.animateScrollToItem(i) } }
@@ -260,7 +268,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
                 }
                 Box(Modifier.size(42.dp).clip(CircleShape).background(Accent).clickable { finishRecording(true) }, contentAlignment = Alignment.Center) { Icon(Ico.Send, null, Modifier.size(22.dp), tint = OnAccent) }
             } else {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Panel2).clickable { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, contentAlignment = Alignment.Center) { Icon(Ico.Attach, null, Modifier.size(22.dp), tint = Txt) }
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Panel2).clickable { attach = true }, contentAlignment = Alignment.Center) { Icon(Ico.Attach, null, Modifier.size(22.dp), tint = Txt) }
                 BasicTextField(
                     value = field, onValueChange = { field = it },
                     textStyle = TextStyle(color = Txt, fontSize = 16.sp),
@@ -291,6 +299,25 @@ fun ChatScreen(vm: AppVM, cid: String) {
         }
     }
     delMsg?.let { m -> Confirm("Apagar esta mensagem para todos?", "Apagar", { vm.deleteMessage(m) }, { delMsg = null }) }
+    if (attach) {
+        fun pick(once: Boolean) {
+            attach = false; sendAsOnce = once
+            pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+        OzModal({ attach = false }) {
+            Text("Foto", Modifier.fillMaxWidth().clickable { pick(false) }.padding(vertical = 12.dp), fontSize = 16.sp)
+            Text("Foto de visualização única", Modifier.fillMaxWidth().clickable { pick(true) }.padding(vertical = 12.dp), fontSize = 16.sp)
+        }
+    }
+    secret?.let { bytes ->
+        val picture = remember(bytes) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+        /* SecureOn bloqueia captura e gravação de tela enquanto a foto está aberta */
+        Dialog(onDismissRequest = { secret = null }, properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn)) {
+            Box(Modifier.fillMaxSize().background(Color.Black).clickable { secret = null }, contentAlignment = Alignment.Center) {
+                if (picture != null) Image(picture, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
     bigImage?.let { url ->
         Dialog(onDismissRequest = { bigImage = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize().background(Color.Black).clickable { bigImage = null }, contentAlignment = Alignment.Center) {
@@ -301,7 +328,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
 }
 
 @Composable
-private fun Bubble(vm: AppVM, m: Message, group: Boolean, quoted: Message?, onMenu: (Message) -> Unit, onImage: (String) -> Unit, onQuote: (String) -> Unit) {
+private fun Bubble(vm: AppVM, m: Message, group: Boolean, quoted: Message?, onMenu: (Message) -> Unit, onImage: (String) -> Unit, onQuote: (String) -> Unit, onOnce: (Message) -> Unit) {
     if (m.kind == "system") {
         Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
             Text(m.body ?: "", color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Panel).padding(horizontal = 10.dp, vertical = 3.dp))
@@ -333,6 +360,16 @@ private fun Bubble(vm: AppVM, m: Message, group: Boolean, quoted: Message?, onMe
                         modifier = Modifier.widthIn(min = 180.dp, max = 280.dp).clip(RoundedCornerShape(10.dp)).combinedClickable(onClick = { onImage(url) }, onLongClick = { onMenu(m) }))
                 }
                 m.kind == "audio" && m.mediaPath != null -> AudioBubble(vm, m)
+                m.kind == "once" -> {
+                    val opened = vm.onceViews.any { it.messageId == m.id && (mine || it.userId == vm.meId) }
+                    when {
+                        mine -> IconText(Ico.Eye, if (opened) "Visualização única · aberta" else "Visualização única", Txt, 14.sp)
+                        opened -> IconText(Ico.Eye, "Foto já aberta", Muted, 14.sp)
+                        else -> Box(Modifier.combinedClickable(onClick = { onOnce(m) }, onLongClick = { onMenu(m) }).padding(vertical = 4.dp)) {
+                            IconText(Ico.Eye, "Toque para ver uma vez", AccentSoft, 15.sp)
+                        }
+                    }
+                }
                 m.kind == "roll" -> IconText(Ico.Dice, m.body ?: "", Txt, 15.sp)
                 else -> Text(withMentions(vm, m))
             }

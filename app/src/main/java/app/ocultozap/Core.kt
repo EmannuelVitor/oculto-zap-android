@@ -72,6 +72,13 @@ data class Message(
     val mentions: List<String> = emptyList(),
 )
 
+/** Quem já abriu uma foto de visualização única. */
+@Serializable
+data class OnceView(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("user_id") val userId: String,
+)
+
 @Serializable
 data class Story(
     val id: String,
