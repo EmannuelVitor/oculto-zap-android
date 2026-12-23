@@ -575,6 +575,15 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         insertMessage(cid, "audio", seconds.toString(), upload(bytes, "m4a", "audio/mp4"), replyTo)
     }
 
+    /** Mestre, mesmo quando está dentro da conta de um NPC. */
+    val canSendFile: Boolean get() = me?.isAdmin == true || (npcMode && hasMaster)
+
+    fun sendMp3(cid: String, bytes: ByteArray, seconds: Int, replyTo: String? = null) = go {
+        if (!canSendFile) { say("Só o mestre pode fazer isso."); return@go }
+        say("Enviando áudio…")
+        insertMessage(cid, "audio", seconds.toString(), upload(bytes, "mp3", "audio/mpeg"), replyTo)
+    }
+
     /** Foto de visualização única: vai para o bucket privado; o texto é o que versões antigas e a notificação mostram. */
     fun sendOnce(cid: String, bytes: ByteArray, replyTo: String? = null) = go {
         say("Enviando foto…")

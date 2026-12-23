@@ -138,6 +138,15 @@ fun ChatScreen(vm: AppVM, cid: String) {
             } catch (e: Exception) { vm.say("Não foi possível usar essa foto.") }
         }
     }
+    val pickMp3 = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            try {
+                val (bytes, seconds) = withContext(Dispatchers.IO) { readMp3(ctx, uri) }
+                vm.sendMp3(cid, bytes, seconds, takeReply())
+            } catch (e: IllegalArgumentException) { vm.say(e.message ?: "Não foi possível usar esse arquivo.") }
+            catch (e: Exception) { vm.say("Não foi possível usar esse arquivo.") }
+        }
+    }
     val recorder = remember { Recorder(ctx) }
     var recording by remember { mutableStateOf(false) }
     var secs by remember { mutableIntStateOf(0) }
@@ -308,6 +317,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
         OzModal({ attach = false }) {
             Text("Foto", Modifier.fillMaxWidth().clickable { pick(false) }.padding(vertical = 12.dp), fontSize = 16.sp)
             Text("Foto de visualização única", Modifier.fillMaxWidth().clickable { pick(true) }.padding(vertical = 12.dp), fontSize = 16.sp)
+            if (vm.canSendFile) Text("Áudio MP3 (mensagem de voz)", Modifier.fillMaxWidth().clickable { attach = false; pickMp3.launch("audio/mpeg") }.padding(vertical = 12.dp), fontSize = 16.sp)
         }
     }
     secret?.let { bytes ->
@@ -458,4 +468,26 @@ private fun AudioBubble(vm: AppVM, m: Message) {
         )
         Text(fmtDur(if (playing) AudioPlayer.positionMs / 1000 else dur), fontSize = 12.sp, color = Color(0xFFD4CDF0))
     }
+}
+
+/** Lê o MP3 escolhido (até 10 MB) e a duração em segundos. */
+private fun readMp3(ctx: android.content.Context, uri: Uri): Pair<ByteArray, Int> {
+    val max = 10 * 1024 * 1024
+    val out = java.io.ByteArrayOutputStream()
+    ctx.contentResolver.openInputStream(uri)!!.use { input ->
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            require(out.size() <= max) { "O MP3 passa de 10 MB." }
+        }
+    }
+    val meta = android.media.MediaMetadataRetriever()
+    val ms = try {
+        meta.setDataSource(ctx, uri)
+        meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+    } finally { meta.release() }
+    require(ms != null) { "Não consegui ler esse MP3." }
+    return out.toByteArray() to ((ms + 500) / 1000).toInt().coerceAtLeast(1)
 }
