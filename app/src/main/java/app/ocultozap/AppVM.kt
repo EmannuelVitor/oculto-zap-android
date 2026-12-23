@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.user.UserSession
@@ -77,6 +78,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
 
     private fun go(block: suspend () -> Unit): Job = viewModelScope.launch {
         try {
+            // Ao voltar do segundo plano a sessão é recarregada: sem esperar, o pedido sairia sem login.
+            sb.auth.awaitInitialization()
             block()
         } catch (e: CancellationException) {
             throw e
@@ -229,6 +232,11 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         if (phase != Phase.Ready) return
         if (pushWarn != null) checkPush()
         go {
+            if (sb.auth.sessionStatus.value is SessionStatus.NotAuthenticated) {
+                teardown(); phase = Phase.LoggedOut
+                say("Sua sessão expirou. Entre de novo.")
+                return@go
+            }
             loadProfiles(meId); loadContacts(); loadConvs(); loadStories(); loadRecentMsgs(); loadMesa(); checkUpdate()
         }
     }
@@ -265,6 +273,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
 
     suspend fun loadChat(cid: String) {
         try {
+            sb.auth.awaitInitialization()
             val l = sb.from("messages").select {
                 filter { eq("conversation_id", cid) }
                 order("created_at", Order.DESCENDING)
