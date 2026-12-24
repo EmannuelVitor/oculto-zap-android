@@ -308,6 +308,9 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     /** ids dos eventos que esta pessoa adicionou ao próprio calendário */
     val follows = mutableStateListOf<String>()
 
+    /** Conta só de leitura: vê os grupos e a Cidade. O servidor também bloqueia a escrita. */
+    val spectator: Boolean get() = me?.isSpectator == true
+
     /** Quem vê a Central: o Mestre, também quando está vestindo um NPC. */
     val canPublish: Boolean get() = me?.isAdmin == true || npcMode
 
@@ -434,7 +437,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         beatJob = viewModelScope.launch {
             while (true) {
                 try {
-                    sb.from("profiles").update(buildJsonObject { put("last_seen", Instant.now().toString()) }) {
+                    if (!spectator) sb.from("profiles").update(buildJsonObject { put("last_seen", Instant.now().toString()) }) {
                         filter { eq("id", meId) }
                     }
                     loadProfiles()
@@ -465,6 +468,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     fun isAdminOf(cid: String): Boolean = myMember(cid)?.role == "admin"
     fun lastMsg(cid: String): Message? = msgs[cid]?.lastOrNull()
     fun unread(cid: String): Int {
+        if (spectator) return 0
         val lr = parseTs(myMember(cid)?.lastReadAt)
         return msgs[cid]?.count { it.kind != "system" && it.senderId != meId && parseTs(it.createdAt) > lr } ?: 0
     }

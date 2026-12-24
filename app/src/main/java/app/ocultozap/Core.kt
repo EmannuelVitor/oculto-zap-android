@@ -35,6 +35,7 @@ data class Profile(
     @SerialName("last_seen") val lastSeen: String? = null,
     @SerialName("is_admin") val isAdmin: Boolean = false,
     @SerialName("is_npc") val isNpc: Boolean = false,
+    @SerialName("is_spectator") val isSpectator: Boolean = false,
     @SerialName("created_at") val createdAt: String? = null,
 )
 

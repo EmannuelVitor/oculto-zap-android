@@ -143,7 +143,7 @@ fun HomeScreen(vm: AppVM) {
     val cur = if (tab == "central" && !central) "chats" else tab
     val items = buildList {
         add(Triple("chats", Ico.Chat, "Conversas"))
-        add(Triple("stories", Ico.Stories, "Stories"))
+        if (!vm.spectator) add(Triple("stories", Ico.Stories, "Stories"))
         if (central) add(Triple("central", Ico.Article, "Central"))
         add(Triple("profile", Ico.Settings, "Perfil"))
     }
@@ -252,7 +252,7 @@ fun ChatsTab(vm: AppVM, onContacts: () -> Unit, onCity: (Int) -> Unit) {
             (q.isEmpty() || vm.convTitle(c).contains(q, ignoreCase = true) || vm.preview(vm.lastMsg(c.id), c).contains(q, ignoreCase = true))
     }
     Column(Modifier.fillMaxSize()) {
-        TabHeader("Conversas") { IconBtn(Ico.Group) { onContacts() }; IconBtn(Ico.Add) { newMenu = true } }
+        TabHeader("Conversas") { if (!vm.spectator) { IconBtn(Ico.Group) { onContacts() }; IconBtn(Ico.Add) { newMenu = true } } }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ShortcutPill(Ico.Article, "Notícias", Modifier.weight(1f)) { onCity(0) }
             ShortcutPill(Ico.Calendar, "Calendário", Modifier.weight(1f)) { onCity(1) }
@@ -313,7 +313,7 @@ fun ContactsTab(vm: AppVM, onBack: () -> Unit) {
     var removeFor by remember { mutableStateOf<String?>(null) }
     var profileFor by remember { mutableStateOf<String?>(null) }
     val mine = vm.contacts.mapNotNull { vm.profiles[it.contact] }.sortedBy { vm.dname(it.id).lowercase() }
-    val others = vm.profiles.values.filter { it.id != vm.meId && !vm.isContact(it.id) && (!it.isNpc || vm.me?.isAdmin == true || vm.me?.isNpc == true) }.sortedBy { it.displayName.lowercase() }
+    val others = vm.profiles.values.filter { it.id != vm.meId && !it.isSpectator && !vm.isContact(it.id) && (!it.isNpc || vm.me?.isAdmin == true || vm.me?.isNpc == true) }.sortedBy { it.displayName.lowercase() }
     Column(Modifier.fillMaxSize()) {
         TabHeader("Contatos", onBack)
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -367,6 +367,15 @@ fun ContactsTab(vm: AppVM, onBack: () -> Unit) {
 @Composable
 fun ProfileTab(vm: AppVM, onCentral: () -> Unit) {
     val me = vm.me ?: return
+    if (me.isSpectator) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TabHeader("Perfil")
+            Text(me.displayName, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Modo espectador: você acompanha os grupos e a Cidade, sem enviar nada.", color = Muted)
+            OzButton("Sair", { vm.logout() }, Modifier.fillMaxWidth(), kind = 1)
+        }
+        return
+    }
     val ctx = LocalContext.current
     var name by remember(me.id) { mutableStateOf(me.displayName) }
     var bio by remember(me.id) { mutableStateOf(me.bio) }

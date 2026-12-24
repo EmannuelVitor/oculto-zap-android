@@ -201,7 +201,7 @@ private fun ShareNewsDialog(vm: AppVM, n: NewsItem, onDismiss: () -> Unit) {
     val groups = convs.filter { it.type == "group" }
     val dms = convs.filter { it.type == "dm" }
     val withDm = dms.mapNotNull { vm.otherOf(it) }.toSet()
-    val others = vm.profiles.values.filter { it.id != vm.meId && !it.isNpc && it.id !in withDm }.sortedBy { it.displayName.lowercase() }
+    val others = vm.profiles.values.filter { it.id != vm.meId && !it.isNpc && !it.isSpectator && it.id !in withDm }.sortedBy { it.displayName.lowercase() }
     OzModal(onDismiss) {
         Text("Compartilhar notícia", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text(n.title, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
@@ -297,12 +297,12 @@ private fun EventsPersonal(vm: AppVM) {
         item { SectionLabel("Meu calendário") }
         if (mine.isEmpty()) item { Text("Você ainda não adicionou eventos.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
         items(mine, key = { "m" + it.id }) { e ->
-            EventCard(e, parseTs(e.startsAt) < now - GRACE) { OzButton("Remover do meu calendário", { vm.unfollowEvent(e.id) }, kind = 1) }
+            EventCard(e, parseTs(e.startsAt) < now - GRACE) { if (!vm.spectator) OzButton("Remover do meu calendário", { vm.unfollowEvent(e.id) }, kind = 1) }
         }
         item { SectionLabel("Eventos disponíveis") }
         if (available.isEmpty()) item { Text(if (all.isEmpty()) "Nenhum evento publicado ainda." else "Você já adicionou todos os eventos.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
         items(available, key = { "a" + it.id }) { e ->
-            EventCard(e, false) { OzButton("Adicionar ao meu calendário", { vm.followEvent(e.id) }, icon = Ico.Add) }
+            EventCard(e, false) { if (!vm.spectator) OzButton("Adicionar ao meu calendário", { vm.followEvent(e.id) }, icon = Ico.Add) }
         }
     }
 }

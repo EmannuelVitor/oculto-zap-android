@@ -264,7 +264,9 @@ fun ChatScreen(vm: AppVM, cid: String) {
 
         /* barra de envio */
         Row(Modifier.fillMaxWidth().background(Panel).padding(8.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (recording) {
+            if (vm.spectator) {
+                Text("Modo espectador: somente leitura", Modifier.fillMaxWidth().padding(12.dp), color = Muted, fontSize = 13.sp)
+            } else if (recording) {
                 Box(Modifier.size(42.dp).clip(CircleShape).background(Panel2).clickable { finishRecording(false) }, contentAlignment = Alignment.Center) { Icon(Ico.Delete, null, Modifier.size(22.dp), tint = Txt) }
                 Row(Modifier.weight(1f).height(42.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(Danger))
@@ -297,7 +299,7 @@ fun ChatScreen(vm: AppVM, cid: String) {
         if (c.type == "group") GroupInfoDialog(vm, cid) { info = false }
         else vm.otherOf(c)?.let { UserDialog(vm, it) { info = false } }
     }
-    menuMsg?.let { m ->
+    menuMsg?.takeIf { !vm.spectator }?.let { m ->
         if (m.deleted) OzModal({ menuMsg = null }) {
             Text("Remover este registro", Modifier.fillMaxWidth().clickable { vm.purgeDeleted(cid, m.id); menuMsg = null }.padding(vertical = 12.dp), fontSize = 16.sp)
             Text("Remover todos os apagados desta conversa", Modifier.fillMaxWidth().clickable { vm.purgeDeleted(cid); menuMsg = null }.padding(vertical = 12.dp), color = Danger, fontSize = 16.sp)

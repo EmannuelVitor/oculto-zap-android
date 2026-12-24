@@ -297,7 +297,7 @@ fun NewChatDialog(vm: AppVM, onDismiss: () -> Unit) {
     OzModal(onDismiss) {
         Text("Nova conversa", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         val asNpc = vm.me?.isNpc == true
-        val list = if (asNpc) vm.profiles.values.filter { it.id != vm.meId && (!it.isNpc || vm.isContact(it.id)) }.sortedBy { it.displayName.lowercase() }
+        val list = if (asNpc) vm.profiles.values.filter { it.id != vm.meId && !it.isSpectator && (!it.isNpc || vm.isContact(it.id)) }.sortedBy { it.displayName.lowercase() }
                    else vm.contacts.mapNotNull { vm.profiles[it.contact] }
         if (list.isEmpty()) Text(if (asNpc) "Nenhum jogador encontrado." else "Adicione contatos primeiro (ícone de contatos em Conversas).", color = Muted, modifier = Modifier.padding(top = 10.dp))
         list.forEach { p -> PersonRow(vm, p, onClick = { vm.openDm(p.id); onDismiss() }) }
@@ -346,8 +346,8 @@ fun UserDialog(vm: AppVM, uid: String, onDismiss: () -> Unit) {
             }
         }
         if (!mine) {
-            OzButton("Mensagem", { vm.openDm(uid); onDismiss() }, Modifier.padding(top = 12.dp).fillMaxWidth())
-            if (vm.isContact(uid)) OzButton("Remover contato", { vm.removeContact(uid); onDismiss() }, Modifier.padding(top = 6.dp).fillMaxWidth(), kind = 1)
+            if (!vm.spectator) OzButton("Mensagem", { vm.openDm(uid); onDismiss() }, Modifier.padding(top = 12.dp).fillMaxWidth())
+            if (vm.spectator) Unit else if (vm.isContact(uid)) OzButton("Remover contato", { vm.removeContact(uid); onDismiss() }, Modifier.padding(top = 6.dp).fillMaxWidth(), kind = 1)
             else OzButton("Adicionar contato", { vm.addContact(uid); onDismiss() }, Modifier.padding(top = 6.dp).fillMaxWidth(), kind = 1)
         }
         OzButton("Fechar", onDismiss, Modifier.padding(top = 6.dp).fillMaxWidth(), kind = 1)
@@ -390,7 +390,7 @@ fun GroupInfoDialog(vm: AppVM, cid: String, onDismiss: () -> Unit) {
             OzButton("Adicionar selecionados", { if (chosen.isNotEmpty()) { vm.addMembers(cid, chosen.toList()); onDismiss() } }, Modifier.padding(top = 8.dp))
         }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            OzButton("Sair do grupo", { leave = true }, kind = 2)
+            if (!vm.spectator) OzButton("Sair do grupo", { leave = true }, kind = 2)
             OzButton("Fechar", onDismiss, kind = 1)
         }
     }
