@@ -147,6 +147,9 @@ fun ChatScreen(vm: AppVM, cid: String) {
             catch (e: Exception) { vm.say("Não foi possível usar esse arquivo.") }
         }
     }
+    val saveMd = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri: Uri? ->
+        if (uri != null) vm.exportMarkdown(cid, uri)
+    }
     val recorder = remember { Recorder(ctx) }
     var recording by remember { mutableStateOf(false) }
     var secs by remember { mutableIntStateOf(0) }
@@ -186,6 +189,10 @@ fun ChatScreen(vm: AppVM, cid: String) {
                     Text(sub, color = Muted, fontSize = 12.sp, maxLines = 1)
                 }
             }
+            if (vm.canSendFile) Box(Modifier.size(40.dp).clip(CircleShape).clickable {
+                val safe = vm.convTitle(c).replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-').ifEmpty { "conversa" }
+                saveMd.launch("$safe-${java.time.LocalDate.now()}.md")
+            }, contentAlignment = Alignment.Center) { Icon(Ico.Download, "Exportar conversa em .md", Modifier.size(22.dp), tint = Txt) }
             Box(Modifier.size(40.dp).clip(CircleShape).clickable { search = !search; if (!search) q = "" }, contentAlignment = Alignment.Center) { Icon(Ico.Search, null, Modifier.size(22.dp), tint = if (search) AccentSoft else Txt) }
             Box(Modifier.size(40.dp).clip(CircleShape).clickable { info = true }, contentAlignment = Alignment.Center) { Icon(Ico.Info, null, Modifier.size(22.dp), tint = Txt) }
         }

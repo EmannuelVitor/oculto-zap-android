@@ -450,6 +450,35 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /* ----------------------------------------------------------- exportar */
+    /** Só o Mestre: baixa a conversa inteira (em páginas) e grava o .md no arquivo escolhido. */
+    fun exportMarkdown(cid: String, uri: android.net.Uri) = go {
+        if (!canSendFile) { say("Só o mestre pode fazer isso."); return@go }
+        val c = convs[cid] ?: return@go
+        say("Preparando arquivo…")
+        val all = mutableListOf<Message>()
+        var from = 0L
+        while (true) {
+            val page = sb.from("messages").select {
+                filter { eq("conversation_id", cid) }
+                order("created_at", Order.ASCENDING)
+                order("id", Order.ASCENDING)
+                range(from, from + 499)
+            }.decodeList<Message>()
+            all += page
+            if (page.size < 500) break
+            from += 500
+        }
+        val people = members[cid].orEmpty().mapNotNull { profiles[it.userId] }
+        val title = if (c.type == "group") c.name ?: "Grupo" else people.joinToString(" e ") { it.displayName }
+        val text = buildMarkdown(title, people, all, profiles.toMap()) { Supa.publicUrl(it) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val stream = getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: error("sem acesso ao arquivo")
+            stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+        }
+        say("Conversa exportada.")
+    }
+
     /* ----------------------------------------------------------- helpers */
     fun isOnline(p: Profile?): Boolean = p != null && System.currentTimeMillis() - parseTs(p.lastSeen) < 150_000
     fun isContact(id: String) = contacts.any { it.contact == id }
