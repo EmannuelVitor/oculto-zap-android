@@ -4,7 +4,7 @@ create table if not exists public.bond_log (
   player_id uuid not null references public.profiles(id) on delete cascade,
   npc_id uuid not null references public.profiles(id) on delete cascade,
   source text not null check (source in ('app','story')),
-  points int not null check (points between -20 and 20),
+  points int not null check (points between -100 and 100),
   note text,
   seen boolean not null default false,
   created_at timestamptz not null default now()
