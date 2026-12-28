@@ -175,6 +175,15 @@ fun ChatScreen(vm: AppVM, cid: String) {
         }
     }
 
+    /* tarot: só o jogador, no privado com a Bella, a partir do rank 3 (o servidor decide) */
+    val player = vm.me?.let { !it.isAdmin && !it.isNpc && !it.isSpectator } == true
+    val bella = if (player && c.type == "dm") vm.profiles[vm.otherOf(c)]?.takeIf { it.isNpc && it.displayName.startsWith("Bella", ignoreCase = true) }?.id else null
+    var tarot by remember(cid) { mutableStateOf<TarotState?>(null) }
+    var tarotOpen by remember(cid) { mutableStateOf(false) }
+    LaunchedEffect(cid, bella) { tarot = bella?.let { vm.tarot(it, false, quiet = true) } }
+    val drawing = tarot
+    if (tarotOpen && bella != null && drawing != null) TarotDialog(vm, bella, drawing) { tarotOpen = false }
+
     Column(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         /* cabeçalho */
         Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Panel2, Panel))).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -189,6 +198,10 @@ fun ChatScreen(vm: AppVM, cid: String) {
                     Text(sub, color = Muted, fontSize = 12.sp, maxLines = 1)
                 }
             }
+            if (bella != null && tarot?.unlocked == true) Box(Modifier.size(40.dp).clip(CircleShape).clickable {
+                // consulta de novo para mostrar o tempo que falta de agora
+                scope.launch { vm.tarot(bella, false)?.let { tarot = it; tarotOpen = true } }
+            }, contentAlignment = Alignment.Center) { Icon(Ico.Star, "Tarot", Modifier.size(22.dp), tint = AccentSoft) }
             if (vm.canSendFile) Box(Modifier.size(40.dp).clip(CircleShape).clickable {
                 val safe = vm.convTitle(c).replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-').ifEmpty { "conversa" }
                 saveMd.launch("$safe-${java.time.LocalDate.now()}.md")
